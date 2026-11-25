@@ -29,3 +29,21 @@ The four upstream V01 tests remain present. Scheduler, queueing stations,
 request contracts and network operations are integrated in subsequent steps.
 This is a source import with explicit attribution; it does not recreate the
 upstream commit history or reassign its authorship to the integrator.
+
+## Logical processes and coroutine scheduler
+
+`src/bkitevsim/core/logical_process.py`,
+`src/bkitevsim/core/logical_coProcess.py` and
+`tests/test_v02_continuation.py` are imported from the same upstream Dev1 commit
+`e22f5bf`. Original notices are retained. Integration changes:
+
+- Normalize trailing whitespace and update the queue implementation description.
+- Retain the final handoff's guard against nonfinite and past event timestamps.
+- Record actual later-event observations in the V02 coroutine test, replacing
+  a prewritten expected-time string with handler evidence and assertions.
+- Add scheduler boundary tests for past/nonfinite timestamps, an unknown receiver
+  and cascading events created exactly at the simulation end time.
+
+The scheduler currently drains ready callbacks through CPython's internal
+`asyncio._ready` queue. Checks are run on CPython 3.14.6. This integration does
+not claim compatibility with alternative event-loop implementations.

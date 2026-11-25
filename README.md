@@ -67,9 +67,10 @@ spe/
 `-- results/               # Saved run data, summaries and figures
 ```
 
-The current feature branch includes Event, PriorityQueue, LadderQueue and their
-V01 verification tests. Scheduler, station and network integration will follow
-in separate review steps. Remaining empty directories use `.gitkeep`.
+The current feature branch includes Event, priority queues, logical processes
+and the coroutine scheduler, with V01/V02 and scheduler boundary tests. Station
+and network integration follow in separate steps. Remaining empty directories
+use `.gitkeep`.
 
 The intended code layout is `src/bkitevsim/` for the teacher framework and
 `src/spe_sim/` for the group's model. Small modules will separate data contracts,
@@ -162,10 +163,55 @@ $env:SHOW_TRACE = "0"
 python -m unittest discover -s tests -v
 ```
 
-The expected result is five passing tests. V01 covers two former bucket-boundary
-cases, equal timestamps and generic priorities. The additional integration test
-ensures Event fields do not override insertion order on a timestamp tie.
+The expected result is eleven passing tests. V01 checks queue ordering. V02
+checks same-time cascading events and coroutine continuations. Additional
+integration tests check tie order, invalid timestamps, missing receivers and
+events created at the simulation end time. Failure-path tests deliberately
+produce `Event loop failure` log lines; their assertions must still pass.
 See [source provenance](docs/source_provenance.md) for attribution and local edits.
+
+### Scheduler walkthrough
+
+A logical process (LP) is a simulation entity with an ID and event handler.
+The scheduler registers LPs, takes pending events in timestamp order, moves
+simulation time and delivers each event to its receiver's `handle_event`.
+At a given time, it drains newly scheduled events and ready coroutine
+continuations before advancing to a later timestamp.
+
+Run this trace first:
+
+```powershell
+$env:SHOW_TRACE = "1"
+python -m unittest tests.test_v02_continuation.TestV02Continuation.test_same_timestamp_cascading_events -v
+```
+
+The initial schedule contains CASCADE_1 and EXISTING_AT_T1 at time 1, followed
+by FUTURE_AT_T2 at time 2. CASCADE_1 creates CASCADE_2, which creates CASCADE_3.
+Expected dispatch order:
+
+```text
+1.0  CASCADE_1
+1.0  EXISTING_AT_T1
+1.0  CASCADE_2
+1.0  CASCADE_3
+2.0  FUTURE_AT_T2
+```
+
+The existing event at time 1 stays ahead of newly inserted events at time 1.
+The scheduler must finish all four before processing the event at time 2.
+These values are simulation times; the program does not wait one real second
+between them.
+
+Then check coroutine continuations:
+
+```powershell
+python -m unittest tests.test_v02_continuation.TestV02Continuation.test_multi_step_coroutine_continuation_at_same_timestamp -v
+```
+
+All 15 continuation steps occur at time 1. The later event's handler must
+observe `(2.0, 15, True)`: simulation time 2, fifteen completed steps and a
+finished coroutine. `asyncio.sleep(0)` yields execution; it does not represent
+a service duration or advance the simulation clock.
 
 A simulation event queue orders pending events across logical processes. It is
 separate from the FCFS request queue inside a service station. The station queue

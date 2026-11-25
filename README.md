@@ -57,7 +57,7 @@ spe/
 |-- LICENSE                # Original course framework license
 |-- .gitignore             # Local environments, caches and personal run outputs
 |-- requirements.txt       # Analysis and plotting dependencies
-|-- src/                   # Simulation code, integrated in subsequent steps
+|-- src/                   # Framework and model source (currently event/queues)
 |-- configs/               # JSON parameters for smoke, pilot and main studies
 |-- workloads/             # Arrival, service and routing workload definitions
 |-- experiments/           # Experiment runners, theory comparison and plotting
@@ -67,9 +67,9 @@ spe/
 `-- results/               # Saved run data, summaries and figures
 ```
 
-This commit establishes the repository layout. The implementation, configurations,
-tests, diagrams and measured results will be integrated and checked in separate
-steps. Empty directories contain `.gitkeep` so Git can retain the layout.
+The current feature branch includes Event, PriorityQueue, LadderQueue and their
+V01 verification tests. Scheduler, station and network integration will follow
+in separate review steps. Remaining empty directories use `.gitkeep`.
 
 The intended code layout is `src/bkitevsim/` for the teacher framework and
 `src/spe_sim/` for the group's model. Small modules will separate data contracts,
@@ -86,17 +86,45 @@ than generated as a second, independent input dataset.
 The existing handoff was checked on Windows with CPython 3.14.6. This checkout
 will be checked again as the implementation is integrated.
 
-Run these commands from the repository root in PowerShell:
+Run this setup once from the repository root in PowerShell:
 
 ```powershell
 python --version
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\Activate.ps1
+python -m pip install -e .
 ```
 
-Calling the environment's Python directly avoids requiring shell activation.
-The simulation uses the Python standard library; Matplotlib plots the results
-and SciPy supplies Student-t critical values for confidence intervals.
+Activation adds this environment's Scripts directory to the current shell's
+PATH. The prompt normally starts with `(.venv)`; verify the interpreter with:
+
+```powershell
+python -c "import sys; print(sys.executable)"
+```
+
+The printed path should end in `spe\.venv\Scripts\python.exe`. All commands
+below use `python` from this activated environment. When opening a new terminal,
+return to the repository and activate again. Use `deactivate` to leave the
+environment; this does not delete it.
+
+If PowerShell blocks Activate.ps1 because script execution is disabled, enable
+local scripts for this terminal session and retry:
+
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned
+.\.venv\Scripts\Activate.ps1
+```
+
+The current event/queue tests need only the standard library and the editable
+local package. Install the analysis dependencies when reaching the experiment
+step:
+
+```powershell
+python -m pip install -r requirements.txt
+```
+
+Matplotlib plots the results and SciPy supplies Student-t critical values for
+confidence intervals.
 
 ## 5. Configuration and workload
 
@@ -111,9 +139,37 @@ database connection or `.env` file is required by this model.
 
 ## 6. Running and testing
 
-Runnable entry points and exact test commands will be added with their modules.
-The test suite uses `unittest`. Each integration step must explain the expected
-behavior, execute its checks and review the diff before it is merged.
+The editable install in the setup step lets Python import `bkitevsim` from
+`src/` and use source edits directly. Run the following commands with `.venv`
+activated, from the repository root.
+
+Start with one chronological-order trace:
+
+```powershell
+$env:SHOW_TRACE = "1"
+python -m unittest tests.test_v01_heap_boundary.TestV01HeapBoundary.test_ladder_queue_boundary_width_1 -v
+```
+
+The pushed times are 1024.1, 1023.9, 1024.0 and 1023.95. Expected pop order is
+1023.9, 1023.95, 1024.0 and 1024.1. `peek` reads the next event without removing
+it; `pop` removes it. These queues do not yet execute event handlers or advance
+a simulation clock.
+
+Run all tests currently integrated on this branch:
+
+```powershell
+$env:SHOW_TRACE = "0"
+python -m unittest discover -s tests -v
+```
+
+The expected result is five passing tests. V01 covers two former bucket-boundary
+cases, equal timestamps and generic priorities. The additional integration test
+ensures Event fields do not override insertion order on a timestamp tie.
+See [source provenance](docs/source_provenance.md) for attribution and local edits.
+
+A simulation event queue orders pending events across logical processes. It is
+separate from the FCFS request queue inside a service station. The station queue
+will be introduced with QueueNodeLP.
 
 ## 7. Experiments and results
 

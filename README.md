@@ -68,8 +68,9 @@ spe/
 ```
 
 The current feature branch includes Event, priority queues, logical processes
-and the coroutine scheduler, with V01/V02 and scheduler boundary tests. Station
-and network integration follow in separate steps. Remaining empty directories
+and the coroutine scheduler, plus Request/Visit contracts and QueueNodeLP.
+V01/V02, scheduler boundaries and the V03 single-server trace are integrated.
+Network integration follows in a separate step. Remaining empty directories
 use `.gitkeep`.
 
 The intended code layout is `src/bkitevsim/` for the teacher framework and
@@ -163,10 +164,11 @@ $env:SHOW_TRACE = "0"
 python -m unittest discover -s tests -v
 ```
 
-The expected result is eleven passing tests. V01 checks queue ordering. V02
+The expected result is twelve passing tests. V01 checks queue ordering. V02
 checks same-time cascading events and coroutine continuations. Additional
 integration tests check tie order, invalid timestamps, missing receivers and
-events created at the simulation end time. Failure-path tests deliberately
+events created at the simulation end time. V03 checks a station against a
+hand-calculated trace. Failure-path tests deliberately
 produce `Event loop failure` log lines; their assertions must still pass.
 See [source provenance](docs/source_provenance.md) for attribution and local edits.
 
@@ -215,7 +217,45 @@ a service duration or advance the simulation clock.
 
 A simulation event queue orders pending events across logical processes. It is
 separate from the FCFS request queue inside a service station. The station queue
-will be introduced with QueueNodeLP.
+is implemented by QueueNodeLP using a deque.
+
+
+### Single-server station walkthrough
+
+The model package contains `spe_sim.contracts` and `spe_sim.queue_node`.
+`Request` identifies the end-to-end job; `Visit` stores one arrival, service
+start and completion at a station. A future return to the same station creates
+a new Visit for the same Request.
+
+QueueNodeLP exposes `nq` (waiting jobs), `ns` (busy servers) and `n = nq + ns`.
+At ARRIVAL, a finite full station rejects the visit. Otherwise an idle server
+starts service immediately, or the visit joins the FCFS deque. Service start
+schedules SERVICE_COMPLETE at `t + duration`; it does not sleep in real time.
+Completion frees the server, starts the first waiting visit and invokes the
+departure callback. State callbacks report the new state after the transition.
+
+Run the deterministic one-server trace:
+
+```powershell
+$env:SHOW_TRACE = "1"
+python -m unittest tests.test_v03_single_server -v
+```
+
+This trace fixes service to 2 s and sets c=1, B=2. B includes service positions.
+
+| Time (s) | Event | Expected action | nq | ns |
+| ---: | --- | --- | ---: | ---: |
+| 0 | A arrives | Start A | 0 | 1 |
+| 0.5 | B arrives | Enqueue B | 1 | 1 |
+| 1 | C arrives | Reject C: total occupancy is B | 1 | 1 |
+| 2 | A completes | Free server, then start B | 0 | 1 |
+| 4 | B completes | Server becomes idle | 0 | 0 |
+| 5 | Measurement closes | Include the idle interval [4,5) | 0 | 0 |
+
+Over [0,5), utilization is 4/5=0.8 and mean queue length is 1.5/5=0.3.
+Completed response times are 2 s for A and 3.5 s for B, giving mean R=2.75 s.
+Observed loss is 1/3 and throughput is 2/5=0.4 jobs/s. These are finite-trace
+calculations, not steady-state analytical queueing results.
 
 ## 7. Experiments and results
 

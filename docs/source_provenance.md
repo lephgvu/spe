@@ -47,3 +47,22 @@ upstream commit history or reassign its authorship to the integrator.
 The scheduler currently drains ready callbacks through CPython's internal
 `asyncio._ready` queue. Checks are run on CPython 3.14.6. This integration does
 not claim compatibility with alternative event-loop implementations.
+
+## Shared contracts and a single service station
+
+`src/spe_sim/contracts.py`, `src/spe_sim/queue_node.py` and
+`tests/test_v03_single_server.py` originate from Dev1's files at `e22f5bf`.
+They are integrated using the versions retained in the YY-A handoff, including
+these previously checked integration changes:
+
+- Reject fractional/boolean server counts and capacities and invalid service means.
+- Support `None` for unlimited capacity or servers, for later single-queue studies.
+- Reject nonfinite or negative generated service durations.
+- Describe the callback as reporting the new station state.
+
+This step moves the model into `spe_sim`, updates its imports, and normalizes
+trailing whitespace. The V03 labels now describe a deterministic verification
+trace rather than an M/M/1/K experiment: its arrivals and service durations are
+fixed, so no steady-state Markovian claim is made. The small collector in this
+test is a verification helper; the experiment collector is integrated later.
+Original copyright notices remain in the imported files.

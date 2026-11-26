@@ -105,3 +105,13 @@ documentation and normalizes whitespace. Existing copyright notices are retained
 This checkpoint integrates only the deterministic p=0 network test. The module
 also contains feedback and operation lifecycle paths; their dedicated tests
 are added in subsequent review steps. No experiment results are claimed here.
+
+## Dev2 deterministic feedback trace
+
+`tests/test_v05_feedback_coroutine_future.py` is imported from the Dev2 version
+merged at upstream `a86871d`, as retained in the YY-A handoff. Integration edits
+update imports for `spe_sim` and remove trailing whitespace. Model source is
+unchanged. The test deliberately forces A through Disk exactly once; the p=0.3
+argument is not the routing mechanism in this verification case. Assertions
+check service intervals, visit IDs, actual wait/resume records, CPU state,
+request conservation and operation/completion cleanup.

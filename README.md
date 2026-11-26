@@ -69,8 +69,8 @@ spe/
 
 The Dev1 platform is integrated: Event, queues, scheduler, Request/Visit,
 QueueNodeLP, Simulation and failure checks. The Dev2 branch adds network routing
-and operation management, starting with a deterministic no-feedback trace.
-Feedback and operation edge cases are reviewed in subsequent steps. Remaining
+and operation management, with deterministic no-feedback and feedback traces.
+Feedback rejection and operation edge cases are reviewed in subsequent steps. Remaining
 empty directories use `.gitkeep`.
 
 The intended code layout is `src/bkitevsim/` for the teacher framework and
@@ -164,7 +164,7 @@ $env:SHOW_TRACE = "0"
 python -m unittest discover -s tests -v
 ```
 
-The expected result is twenty passing tests. V01 checks queue ordering. V02
+The expected result is twenty-one passing tests. V01 checks queue ordering. V02
 checks same-time cascading events and coroutine continuations. Additional
 integration tests check tie order, invalid timestamps, missing receivers and
 events created at the simulation end time. V03 checks a station against a
@@ -356,6 +356,39 @@ ACK acceptance does not mean service has finished. Operations are control
 exchanges; they do not add external requests. The helper collector in
 `tests/net_test_utils.py` supports deterministic verification, not the later
 experiment pipeline.
+
+### Dev2: feedback and progress during an asynchronous wait
+
+```powershell
+$env:SHOW_TRACE = "1"
+python -m unittest tests.test_v05_feedback_coroutine_future -v
+```
+
+Arrivals and service times are fixed. The test uses `force_route` so A takes
+exactly one Disk round trip while B goes directly to Sink. The p=0.3 argument
+is overridden by that test hook; this is not a probabilistic estimate at p=0.3.
+CPU has two servers, Ingress and Disk each have one.
+
+| Request | Ingress service | CPU service | Disk service | CPU revisit | Sink |
+| --- | --- | --- | --- | --- | ---: |
+| A (arrival 0) | [0,1) | [1,3) | [3,6) | [6,8) | 8 |
+| B (arrival 3.5) | [3.5,4.5) | [4.5,6.5) | None | None | 6.5 |
+
+At time 3, A releases its CPU service position and its coroutine awaits Disk
+completion. B starts CPU service at 4.5 while A's coroutine remains suspended.
+At time 6, Disk completion resolves A's completion Future; A resumes once and
+creates a new CPU Visit with the same request_id. A and B then occupy both CPU
+service positions until B completes at 6.5.
+
+A's ID remains R1; its CPU visits are R1-CPU-1 and R1-CPU-2. Across both requests
+there are six station visits and eight admission operations. All complete once,
+with no pending completion Future or unresolved operation left at the end.
+
+Waiting for a completion Future is not the same as waiting in a station queue.
+Here A is being served by Disk during [3,6), so its coroutine waits but Disk's
+nq remains zero. All station queue lengths are zero in this trace. This test
+checks progress and resource release during an asynchronous wait; it does not
+measure a speedup relative to blocking execution.
 
 ## 7. Experiments and results
 

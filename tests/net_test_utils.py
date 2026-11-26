@@ -82,3 +82,8 @@ class NetworkMetricCollector:
     def history_of(self, node: str):
         """[(t, nq, ns), ...] of one station, in order."""
         return [(t, nq, ns) for n, t, nq, ns in self.state_history if n == node]
+
+    def ns_after(self, node: str, t: float):
+        """Busy-server count after the last transition at or before t."""
+        state = self.state_after(node, t)
+        return None if state is None else state[1]

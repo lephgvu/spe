@@ -57,7 +57,7 @@ spe/
 |-- LICENSE                # Original course framework license
 |-- .gitignore             # Local environments, caches and personal run outputs
 |-- requirements.txt       # Analysis and plotting dependencies
-|-- src/                   # Simulation code, integrated in subsequent steps
+|-- src/                   # Framework and model source (currently event/queues)
 |-- configs/               # JSON parameters for smoke, pilot and main studies
 |-- workloads/             # Arrival, service and routing workload definitions
 |-- experiments/           # Experiment runners, theory comparison and plotting
@@ -67,9 +67,12 @@ spe/
 `-- results/               # Saved run data, summaries and figures
 ```
 
-This commit establishes the repository layout. The implementation, configurations,
-tests, diagrams and measured results will be integrated and checked in separate
-steps. Empty directories contain `.gitkeep` so Git can retain the layout.
+The current feature branch includes Event, priority queues, logical processes
+and the coroutine scheduler, plus Request/Visit contracts and QueueNodeLP.
+V01/V02, scheduler boundaries and V03/V04 single- and two-server traces are integrated.
+Simulation assembly and fail-fast tests are also integrated. Network integration
+follows in a separate step. Remaining empty directories
+use `.gitkeep`.
 
 The intended code layout is `src/bkitevsim/` for the teacher framework and
 `src/spe_sim/` for the group's model. Small modules will separate data contracts,
@@ -86,17 +89,45 @@ than generated as a second, independent input dataset.
 The existing handoff was checked on Windows with CPython 3.14.6. This checkout
 will be checked again as the implementation is integrated.
 
-Run these commands from the repository root in PowerShell:
+Run this setup once from the repository root in PowerShell:
 
 ```powershell
 python --version
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\Activate.ps1
+python -m pip install -e .
 ```
 
-Calling the environment's Python directly avoids requiring shell activation.
-The simulation uses the Python standard library; Matplotlib plots the results
-and SciPy supplies Student-t critical values for confidence intervals.
+Activation adds this environment's Scripts directory to the current shell's
+PATH. The prompt normally starts with `(.venv)`; verify the interpreter with:
+
+```powershell
+python -c "import sys; print(sys.executable)"
+```
+
+The printed path should end in `spe\.venv\Scripts\python.exe`. All commands
+below use `python` from this activated environment. When opening a new terminal,
+return to the repository and activate again. Use `deactivate` to leave the
+environment; this does not delete it.
+
+If PowerShell blocks Activate.ps1 because script execution is disabled, enable
+local scripts for this terminal session and retry:
+
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned
+.\.venv\Scripts\Activate.ps1
+```
+
+The current event/queue tests need only the standard library and the editable
+local package. Install the analysis dependencies when reaching the experiment
+step:
+
+```powershell
+python -m pip install -r requirements.txt
+```
+
+Matplotlib plots the results and SciPy supplies Student-t critical values for
+confidence intervals.
 
 ## 5. Configuration and workload
 
@@ -111,9 +142,183 @@ database connection or `.env` file is required by this model.
 
 ## 6. Running and testing
 
-Runnable entry points and exact test commands will be added with their modules.
-The test suite uses `unittest`. Each integration step must explain the expected
-behavior, execute its checks and review the diff before it is merged.
+The editable install in the setup step lets Python import `bkitevsim` from
+`src/` and use source edits directly. Run the following commands with `.venv`
+activated, from the repository root.
+
+Start with one chronological-order trace:
+
+```powershell
+$env:SHOW_TRACE = "1"
+python -m unittest tests.test_v01_heap_boundary.TestV01HeapBoundary.test_ladder_queue_boundary_width_1 -v
+```
+
+The pushed times are 1024.1, 1023.9, 1024.0 and 1023.95. Expected pop order is
+1023.9, 1023.95, 1024.0 and 1024.1. `peek` reads the next event without removing
+it; `pop` removes it. These queues do not yet execute event handlers or advance
+a simulation clock.
+
+Run all tests currently integrated on this branch:
+
+```powershell
+$env:SHOW_TRACE = "0"
+python -m unittest discover -s tests -v
+```
+
+The expected result is nineteen passing tests. V01 checks queue ordering. V02
+checks same-time cascading events and coroutine continuations. Additional
+integration tests check tie order, invalid timestamps, missing receivers and
+events created at the simulation end time. V03 checks a station against a
+hand-calculated trace; V04 checks two overlapping services sharing one waiting
+queue. Failure-path tests deliberately
+produce `Event loop failure` log lines; their assertions must still pass.
+See [source provenance](docs/source_provenance.md) for attribution and local edits.
+
+### Scheduler walkthrough
+
+A logical process (LP) is a simulation entity with an ID and event handler.
+The scheduler registers LPs, takes pending events in timestamp order, moves
+simulation time and delivers each event to its receiver's `handle_event`.
+At a given time, it drains newly scheduled events and ready coroutine
+continuations before advancing to a later timestamp.
+
+Run this trace first:
+
+```powershell
+$env:SHOW_TRACE = "1"
+python -m unittest tests.test_v02_continuation.TestV02Continuation.test_same_timestamp_cascading_events -v
+```
+
+The initial schedule contains CASCADE_1 and EXISTING_AT_T1 at time 1, followed
+by FUTURE_AT_T2 at time 2. CASCADE_1 creates CASCADE_2, which creates CASCADE_3.
+Expected dispatch order:
+
+```text
+1.0  CASCADE_1
+1.0  EXISTING_AT_T1
+1.0  CASCADE_2
+1.0  CASCADE_3
+2.0  FUTURE_AT_T2
+```
+
+The existing event at time 1 stays ahead of newly inserted events at time 1.
+The scheduler must finish all four before processing the event at time 2.
+These values are simulation times; the program does not wait one real second
+between them.
+
+Then check coroutine continuations:
+
+```powershell
+python -m unittest tests.test_v02_continuation.TestV02Continuation.test_multi_step_coroutine_continuation_at_same_timestamp -v
+```
+
+All 15 continuation steps occur at time 1. The later event's handler must
+observe `(2.0, 15, True)`: simulation time 2, fifteen completed steps and a
+finished coroutine. `asyncio.sleep(0)` yields execution; it does not represent
+a service duration or advance the simulation clock.
+
+A simulation event queue orders pending events across logical processes. It is
+separate from the FCFS request queue inside a service station. The station queue
+is implemented by QueueNodeLP using a deque.
+
+
+### Single-server station walkthrough
+
+The model package contains `spe_sim.contracts` and `spe_sim.queue_node`.
+`Request` identifies the end-to-end job; `Visit` stores one arrival, service
+start and completion at a station. A future return to the same station creates
+a new Visit for the same Request.
+
+QueueNodeLP exposes `nq` (waiting jobs), `ns` (busy servers) and `n = nq + ns`.
+At ARRIVAL, a finite full station rejects the visit. Otherwise an idle server
+starts service immediately, or the visit joins the FCFS deque. Service start
+schedules SERVICE_COMPLETE at `t + duration`; it does not sleep in real time.
+Completion frees the server, starts the first waiting visit and invokes the
+departure callback. State callbacks report the new state after the transition.
+
+Run the deterministic one-server trace:
+
+```powershell
+$env:SHOW_TRACE = "1"
+python -m unittest tests.test_v03_single_server -v
+```
+
+This trace fixes service to 2 s and sets c=1, B=2. B includes service positions.
+
+| Time (s) | Event | Expected action | nq | ns |
+| ---: | --- | --- | ---: | ---: |
+| 0 | A arrives | Start A | 0 | 1 |
+| 0.5 | B arrives | Enqueue B | 1 | 1 |
+| 1 | C arrives | Reject C: total occupancy is B | 1 | 1 |
+| 2 | A completes | Free server, then start B | 0 | 1 |
+| 4 | B completes | Server becomes idle | 0 | 0 |
+| 5 | Measurement closes | Include the idle interval [4,5) | 0 | 0 |
+
+Over [0,5), utilization is 4/5=0.8 and mean queue length is 1.5/5=0.3.
+Completed response times are 2 s for A and 3.5 s for B, giving mean R=2.75 s.
+Observed loss is 1/3 and throughput is 2/5=0.4 jobs/s. These are finite-trace
+calculations, not steady-state analytical queueing results.
+
+
+### Two servers sharing one waiting queue
+
+The same QueueNodeLP implementation accepts c=2, B=3. Two requests can receive
+service at overlapping simulation times, with space for one additional waiting
+request. This changes modeled service capacity, not the number of Python threads.
+The implementation counts busy identical servers; it does not assign server IDs.
+
+```powershell
+$env:SHOW_TRACE = "1"
+python -m unittest tests.test_v04_multi_server -v
+```
+
+Each service takes exactly 2 s. Expected behavior:
+
+| Time (s) | Event | Action | nq | ns |
+| ---: | --- | --- | ---: | ---: |
+| 0 | A arrives | Start A | 0 | 1 |
+| 0.1 | B arrives | Start B on the other idle server | 0 | 2 |
+| 0.2 | C arrives | Wait in the shared FCFS queue | 1 | 2 |
+| 0.3 | D arrives | Reject: occupancy is already 3 | 1 | 2 |
+| 2 | A completes | Start C immediately | 0 | 2 |
+| 2.1 | B completes | One server remains busy with C | 0 | 1 |
+| 4 | C completes | Both servers idle | 0 | 0 |
+
+A and B start immediately. C waits 2-0.2=1.8 s. At time 2, the station frees
+A's server and starts C before reporting its new state; ns therefore remains 2.
+At every reported state, 0 <= ns <= c and 0 <= nq+ns <= B must hold.
+
+
+### Simulation assembly and failure behavior
+
+Simulation is the controller used to assemble the model. It creates LPs from
+registered model classes, chooses a dispatcher, registers LPs and runs the
+scheduler. A QueueNodeLP is a BkSysCoLogicalProcess, so Simulation selects
+BkSysCoEventLoop automatically.
+
+```powershell
+python -m unittest tests.test_simulation_smoke -v
+$env:SHOW_TRACE = "1"
+python -m unittest tests.test_fail_fast -v
+```
+
+The smoke test executes the public create/run path: an LP schedules FIRST at
+simulation time 1, its handler schedules SECOND at time 2, and both are observed
+at the expected times. The failure suite checks:
+
+| Case | Expected behavior |
+| --- | --- |
+| Handler raises an exception | Run returns FAILED with the failure reason |
+| LP coroutine raises an exception | Run returns FAILED and pending LP tasks are cleaned up |
+| Event receiver does not exist | Run returns FAILED with the missing LP ID |
+| A wall-clock timeout is requested | NotImplementedError; model timeouts must use scheduled simulation events |
+| Simulation contains QueueNodeLP | Select BkSysCoEventLoop |
+
+FAILED reports a program or communication failure. A request rejected because a
+station is full is a modeled loss (DROPPED); it does not by itself fail the run.
+Error messages in intentional failure tests are expected, but the tests must
+still finish with OK. This suite checks the coroutine scheduler used by this
+project; inherited dispatcher alternatives are not the network's execution mode.
 
 ## 7. Experiments and results
 

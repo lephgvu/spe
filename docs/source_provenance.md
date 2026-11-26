@@ -1,0 +1,92 @@
+# Source provenance
+
+## Event and priority queues
+
+The course framework and Dev1 contributions were taken from
+[archeswyrt/SPE_BTL at e22f5bf](https://github.com/archeswyrt/SPE_BTL/commit/e22f5bf).
+The source commit records the author as Gia Huy. Copyright comments identify
+the original teacher framework and Dev1 modifications; those notices are retained.
+
+| Upstream path | Path in this repository |
+| --- | --- |
+| `bkitevsim/core/event.py` | `src/bkitevsim/core/event.py` |
+| `bkitevsim/queues/` | `src/bkitevsim/queues/` |
+| `tests/test_v01_heap_boundary.py` | `tests/test_v01_heap_boundary.py` |
+| `tests/trace_utils.py` | `tests/trace_utils.py` |
+| `tests/__init__.py` | `tests/__init__.py` |
+
+Integration changes in this step:
+
+- Add package discovery for the src layout and small package initializers.
+- Clarify that Event dataclass comparisons include additional fields, while
+  simulation queues break timestamp ties using an insertion sequence.
+- Correct an outdated PriorityQueue header referring to LadderQueue.
+- Remove trailing whitespace from the imported Event module.
+- Add one regression test that reverses sender IDs and event types to ensure
+  these fields cannot reorder events with the same priority.
+
+The four upstream V01 tests remain present. Scheduler, queueing stations,
+request contracts and network operations are integrated in subsequent steps.
+This is a source import with explicit attribution; it does not recreate the
+upstream commit history or reassign its authorship to the integrator.
+
+## Logical processes and coroutine scheduler
+
+`src/bkitevsim/core/logical_process.py`,
+`src/bkitevsim/core/logical_coProcess.py` and
+`tests/test_v02_continuation.py` are imported from the same upstream Dev1 commit
+`e22f5bf`. Original notices are retained. Integration changes:
+
+- Normalize trailing whitespace and update the queue implementation description.
+- Retain the final handoff's guard against nonfinite and past event timestamps.
+- Record actual later-event observations in the V02 coroutine test, replacing
+  a prewritten expected-time string with handler evidence and assertions.
+- Add scheduler boundary tests for past/nonfinite timestamps, an unknown receiver
+  and cascading events created exactly at the simulation end time.
+
+The scheduler currently drains ready callbacks through CPython's internal
+`asyncio._ready` queue. Checks are run on CPython 3.14.6. This integration does
+not claim compatibility with alternative event-loop implementations.
+
+## Shared contracts and a single service station
+
+`src/spe_sim/contracts.py`, `src/spe_sim/queue_node.py` and
+`tests/test_v03_single_server.py` originate from Dev1's files at `e22f5bf`.
+They are integrated using the versions retained in the YY-A handoff, including
+these previously checked integration changes:
+
+- Reject fractional/boolean server counts and capacities and invalid service means.
+- Support `None` for unlimited capacity or servers, for later single-queue studies.
+- Reject nonfinite or negative generated service durations.
+- Describe the callback as reporting the new station state.
+
+This step moves the model into `spe_sim`, updates its imports, and normalizes
+trailing whitespace. The V03 labels now describe a deterministic verification
+trace rather than an M/M/1/K experiment: its arrivals and service durations are
+fixed, so no steady-state Markovian claim is made. The small collector in this
+test is a verification helper; the experiment collector is integrated later.
+Original copyright notices remain in the imported files.
+
+## Two-server verification
+
+`tests/test_v04_multi_server.py` originates from Dev1's test at `e22f5bf`,
+as retained in the YY-A handoff. Integration changes update package imports,
+label the fixed-arrival/fixed-service trace as deterministic, and shorten the
+printed actions. The model counts busy identical servers; the trace does not
+claim to observe persistent server IDs. An added assertion checks the complete
+observed state sequence, so unexpected callbacks or incorrect state values
+fail the test rather than merely printing a FAIL row. QueueNodeLP itself is
+unchanged in this step.
+
+## Simulation assembly and fail-fast tests
+
+Simulation, the dispatcher module and the five fail-fast tests originate from
+the teacher framework and Dev1 snapshot at `e22f5bf`, using the versions retained
+in the YY-A handoff. The sequential dispatcher retains the handoff's timestamp
+guard. Integration edits update QueueNodeLP imports, expose Simulation and
+SimulationOptions through `bkitevsim.core`, normalize whitespace, correct
+undefined LogicalProcess type names to BkSysLogicalProcess, and log the actual
+selected dispatcher class. A new smoke test checks public model registration,
+LP creation, dispatcher selection and event execution together. Existing notices
+are retained. Inherited dispatcher alternatives remain framework code; the
+project's coroutine LPs select BkSysCoEventLoop.

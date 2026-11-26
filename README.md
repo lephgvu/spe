@@ -70,7 +70,7 @@ spe/
 The Dev1 platform is integrated: Event, queues, scheduler, Request/Visit,
 QueueNodeLP, Simulation and failure checks. The Dev2 branch adds network routing
 and operation management, with deterministic no-feedback and feedback traces.
-Feedback rejection is also checked; operation edge cases follow next. Remaining
+Feedback rejection, operation lifecycle and delayed-ACK progress are also checked. Remaining
 empty directories use `.gitkeep`.
 
 The intended code layout is `src/bkitevsim/` for the teacher framework and
@@ -164,7 +164,7 @@ $env:SHOW_TRACE = "0"
 python -m unittest discover -s tests -v
 ```
 
-The expected result is twenty-two passing tests. V01 checks queue ordering. V02
+The expected result is thirty passing tests. V01 checks queue ordering. V02
 checks same-time cascading events and coroutine continuations. Additional
 integration tests check tie order, invalid timestamps, missing receivers and
 events created at the simulation end time. V03 checks a station against a
@@ -425,6 +425,39 @@ have different denominators and must not be substituted for each other.
 Seven admission operations succeed as communications: six carry acceptance and
 one carries rejection. Rejection is a modeled loss, not an operation failure.
 The run returns COMPLETED; no operation or completion Future is left pending.
+
+### Dev2: admission operation lifecycle
+
+Start with ACK pairing and duplicates:
+
+```powershell
+$env:SHOW_TRACE = "1"
+python -m unittest tests.test_operations.OperationLifecycleTests.test_ack_pairing_and_duplicate -v
+```
+
+Two operations can wait for ACKs from the same destination. ACK B must complete
+only B's Future; A remains pending. A duplicate ACK B is classified and ignored.
+A later ACK A carrying accepted=False ends A's operation successfully with a
+False result. The operation manager reports admission; the station/router own
+the request outcome.
+
+Then check lifecycle boundaries and progress during delayed admission:
+
+```powershell
+python -m unittest tests.test_operations tests.test_delayed_ack -v
+```
+
+The lifecycle tests cover timeout, cancellation, late/duplicate ACKs, sender/visit
+mismatch, unknown operation IDs, malformed payload, missing destination and
+end-of-run cleanup. Timeout/cancel end waiting and leave Request.outcome unchanged
+in these unit tests. Communication failure aborts all pending operations.
+The same-time ACK/timeout test injects handlers in both possible orders; the
+first terminal event wins. Queue scheduling order is separately checked by V01.
+
+The delayed-ACK test uses the DES scheduler: the sender waits from simulation
+time 1 to 3, an independent LP handles WORK at time 2 while one operation is
+still pending, and the sender resumes at time 3 with zero pending operations.
+This checks admission waiting separately from the Disk service completion wait.
 
 ## 7. Experiments and results
 

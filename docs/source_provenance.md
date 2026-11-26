@@ -125,3 +125,15 @@ that a returning request is rejected exactly once at a full CPU, Disk has
 already released its server, no retry occurs, and ACK rejection remains a
 successful operation. It also distinguishes station visit rejection (1/3)
 from end-to-end request loss (1/2).
+
+## Operation lifecycle and delayed admission ACK checks
+
+`tests/test_operations.py` adapts and expands the operation checks from the YY-A
+handoff's `test_final_integration.py`. Separate cases now assert the waiter's
+result/exception as well as final state, late/duplicate ACK classification and
+pending-operation cleanup. Added boundary cases cover malformed/unknown ACKs,
+visit mismatch, missing destination and close. `tests/test_delayed_ack.py` adapts
+the handoff's three-LP delayed admission test and prints actual send/work/resume
+observations. These are integration verification additions; they do not change
+or replace Dev2's operation implementation. Same-time handler-order tests use
+explicit unit-test injection; the delayed admission test runs the DES scheduler.

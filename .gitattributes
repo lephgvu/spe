@@ -1,0 +1,8 @@
+# Preserve the source bytes recorded by experiment manifests.
+*.py text eol=crlf
+*.pdf binary
+*.png binary
+*.json text eol=crlf
+*.jsonl text eol=crlf
+*.csv text eol=crlf
+*.drawio text eol=lf

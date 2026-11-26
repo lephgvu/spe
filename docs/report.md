@@ -121,7 +121,7 @@ R relative errors range from 0.036% to 1.369%; all 12 R references lie inside th
 
 The experiments distinguish arrival pressure at CPU from feedback pressure at Disk under the stated resources. Both high offered load and high feedback cause substantial loss. The model has no physical calibration and no controlled blocking-versus-async speed comparison. The coroutine scheduler uses CPython asyncio._ready; this package is checked on CPython 3.14.6.
 
-README provides installation, tests and a smoke run; docs/walkthrough.md gives detailed commands and interpretation. Raw records, effective configs, seeds, simulation/analysis hashes and library versions are retained under results/. The 70 network and 120 single-queue runs are separate from the nine pilot runs. Source attribution is recorded in docs/source_provenance.md.
+README provides installation, tests and a smoke run; docs/walkthrough.md gives detailed commands and interpretation. Raw records, effective configs, seeds, simulation/analysis hashes and library versions are retained under results/. The 70 network and 120 single-queue runs are separate from the nine pilot runs. Original copyright and license notices remain in the source files.
 
 References: course assignment hk261_BKsyspeEvsim.pdf (PDF pages 2, 8-10); Phase 1 Spe-Ass-Spec-YY-A.pdf; teacher framework and group source; Bertsekas/Gallager, Data Networks Ch.3 (web.mit.edu/dimitrib/www/Queueing_Data_Nets.pdf); NIST mean confidence limits (itl.nist.gov/div898/handbook/eda/section3/eda352.htm); UML notation (drawio.com/docs/diagram-types/uml/class-diagrams/).
 

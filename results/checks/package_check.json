@@ -24,15 +24,15 @@
       "exit_code": 0
     },
     {
-      "command": "python experiments/analyze_results.py --input results/network --output results/local/package_network",
+      "command": "python experiments/analyze_results.py --input results/network --output results/local/verify_network",
       "exit_code": 0
     },
     {
-      "command": "python experiments/analyze_results.py --input results/singles --output results/local/package_singles",
+      "command": "python experiments/analyze_results.py --input results/singles --output results/local/verify_singles",
       "exit_code": 0
     },
     {
-      "command": "python experiments/analyze_results.py --input results/pilot --output results/local/package_pilot --pilot",
+      "command": "python experiments/analyze_results.py --input results/pilot --output results/local/verify_pilot --pilot",
       "exit_code": 0
     }
   ]

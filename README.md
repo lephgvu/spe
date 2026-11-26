@@ -164,7 +164,7 @@ $env:SHOW_TRACE = "0"
 python -m unittest discover -s tests -v
 ```
 
-The expected result is forty-seven passing tests. V01 checks queue ordering. V02
+The expected result is fifty-four passing tests. V01 checks queue ordering. V02
 checks same-time cascading events and coroutine continuations. Additional
 integration tests check tie order, invalid timestamps, missing receivers and
 events created at the simulation end time. V03 checks a station against a
@@ -618,6 +618,45 @@ Erlang-B and infinite-server references for the other single-queue models.
 Seven small known-answer tests check all six model types and the M/M/1 stability
 boundary. These single-queue references are not applied independently to the
 internal arrival streams of the feedback network.
+
+### Ten independent replications and a confidence interval for the mean
+
+Analysis uses SciPy and Matplotlib from requirements.txt:
+
+```powershell
+python -m pip install -r requirements.txt
+python experiments/run_experiments.py --config configs/mm1_replications.json --output results/local/mm1_replications_01
+python experiments/analyze_results.py --input results/local/mm1_replications_01 --output results/local/mm1_analysis_01
+```
+
+The configuration keeps the M/M/1 workload and measurement window fixed and
+starts ten new model instances with seeds 261..270. Each replication produces
+one R estimate. The analysis averages those ten estimates with equal weight
+and constructs a Student-t interval: mean +/- t(0.975,n-1)*s/sqrt(n), where s
+is the sample standard deviation between replication estimates. For ten valid
+estimates, n=10 and degrees of freedom=9. Requests within one run are not treated
+as independent replications. The approximation relies on independent run
+estimates whose mean is adequately described by this interval method; it does
+not remove initialization bias or replace checks of the measurement design.
+Reference: [NIST confidence limits for the mean](https://www.itl.nist.gov/div898/handbook/eda/section3/eda352.htm).
+
+```powershell
+Import-Csv results/local/mm1_analysis_01/summary.csv | Where-Object metric -eq 'R' | Format-List
+```
+
+`replications_used` reports the valid sample count, `mean` the mean run estimate,
+`CI_low/CI_high` the 95% interval limits and `theory` the analytical reference.
+`theory_inside_CI` is a comparison, not a pass/fail correctness proof. The interval
+estimates uncertainty of the mean; it does not contain 95% of request response
+times. Missing metric values reduce the sample count. With fewer than two valid
+values, no CI is reported. Zero observed variation can yield a zero-width CI.
+
+The analyzer writes summary.csv, stations.csv, counts.csv and analysis_manifest.json.
+It rejects failed/incomplete replication sets, duplicate/unexpected seeds and
+mixed simulation source versions. The analysis manifest records analysis-source
+hashes, input manifest hashes and analysis library versions. Only the specified
+input batch is analyzed; the earlier one-run check is not added as an eleventh
+replication. No network factor plots are generated from a single-queue batch.
 
 ## 7. Experiments and results
 

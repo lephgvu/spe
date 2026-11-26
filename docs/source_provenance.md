@@ -175,3 +175,15 @@ examples for all six model types and unstable M/M/1 input. M/M/1 teaching
 formulas are cross-checked with Bertsekas and Gallager, Data Networks, Chapter 3
 (https://web.mit.edu/dimitrib/www/Queueing_Data_Nets.pdf). A single simulated run
 is not reported as conclusive statistical validation.
+
+## Replication analysis
+
+`experiments/analyze_results.py` adapts analyze.py from the YY-A handoff,
+including its controlled-factor selection guard. Imports follow the src layout;
+a new analysis_manifest.json records analysis source/input hashes and library
+versions. Mean/Student-t CI formulas and saved-run validation logic are retained.
+Seven analysis checks cover a known-answer Student-t interval, missing/single
+samples, zero observed variation, incomplete/duplicate/failed runs, mixed source
+versions and factor controls. The statistical method is referenced to NIST's
+confidence limits for the mean (linked in README). The new M/M/1 configuration
+uses ten replications; no prior one-run record is pooled into that batch.

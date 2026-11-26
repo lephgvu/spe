@@ -1,0 +1,18 @@
+{
+  "id": "MM1_REPLICATIONS",
+  "kind": "single",
+  "model": "MM1",
+  "alpha": 5,
+  "t0": 100,
+  "t1": 1100,
+  "tend": 1200,
+  "base_seed": 261,
+  "replications": 10,
+  "resources": {
+    "Queue": {
+      "c": 1,
+      "B": null,
+      "mean_service_s": 0.1
+    }
+  }
+}

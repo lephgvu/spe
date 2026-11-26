@@ -30,3 +30,12 @@ B and arrival rate according to configs/single_validation.json. Unlike the
 network, this model has no routing or feedback, so analytical single-station
 references apply under the stated assumptions. Capacities count service and
 waiting positions together; null represents unlimited resources/capacity.
+
+## Network pilot
+
+The pilot retains the design's Poisson arrivals, exponential service, routing
+probabilities and station resources. It examines BASE, high offered arrival
+rate A80 and high feedback P07 using three separate seeds 9001..9003 per case.
+Time-bin trajectories begin at zero even though the measurement window begins
+at 100. They are initialization diagnostics and do not contribute replications
+to the main factor studies.

@@ -164,7 +164,7 @@ $env:SHOW_TRACE = "0"
 python -m unittest discover -s tests -v
 ```
 
-The expected result is fifty-four passing tests. V01 checks queue ordering. V02
+The expected result is fifty-six passing tests. V01 checks queue ordering. V02
 checks same-time cascading events and coroutine continuations. Additional
 integration tests check tie order, invalid timestamps, missing receivers and
 events created at the simulation end time. V03 checks a station against a
@@ -709,6 +709,39 @@ personal outputs under results/local. Add these files only after reviewing them.
 The configuration and reference code reuse the same QueueNodeLP; there are not
 six separately implemented simulators. The completed batch and retained
 throughput discrepancy are described in [single-queue validation results](docs/single_queue_validation.md).
+
+### Network pilot: inspect startup before the factor studies
+
+The network starts empty. A pilot records utilization and waiting counts from
+time zero, including the initialization period excluded from the main window.
+`configs/pilot.json` uses BASE (alpha=40,p=0.3), A80 (alpha=80,p=0.3) and P07
+(alpha=40,p=0.7), three replications each, seeds 9001..9003. Resources remain at
+the design settings. Measurement uses [100,1100), with simulation until 1200.
+
+```powershell
+python experiments/run_experiments.py --config configs/pilot.json --output results/pilot
+python experiments/analyze_results.py --input results/pilot --output results/analysis/pilot --pilot
+Invoke-Item results/analysis/pilot/pilot.png
+```
+
+The figure has three rows (BASE/A80/P07) and two columns: station utilization
+and mean waiting count Lq. The x-axis is simulation time. Each point first
+integrates state over a 10-second bin, then averages that bin across the three
+replications. The dashed line marks t0=100. Busy counts are normalized by the
+station's finite server count when plotted as utilization.
+
+Inspect the startup region and the behavior after 100. A persistent startup
+trend beyond the chosen boundary calls for reassessing the measurement plan.
+This is a visual diagnostic with three seeds and 10-second resolution, not
+proof of an optimal warm-up or validation against a real server. A flat line
+near full utilization at high load can coexist with substantial request loss;
+read the pilot's response/loss/counts as well as its trajectories.
+
+The analyzer also writes pilot_summary.csv and pilot_trajectory.csv. Pilot data
+are kept separate and are not pooled into the main-study mean or confidence
+intervals. The two pilot tests verify known time-bin integrals, inclusion of
+startup bins, final idle time and faithful CSV/figure export. The completed pilot
+is discussed in [network pilot observations](docs/network_pilot.md).
 
 ## 7. Experiments and results
 

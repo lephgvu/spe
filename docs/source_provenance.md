@@ -195,3 +195,11 @@ Its 12 cases specify two arrival rates per model and ten replications per case.
 This checkpoint adds configuration and workload documentation only; simulation,
 reference and analysis code are unchanged. The full suite is run afresh in the
 current repository. Earlier teaching outputs are not pooled into its samples.
+
+## Network pilot configuration and trajectory checks
+
+`configs/pilot.json` is copied unchanged from the YY-A handoff. Two new checks
+verify the existing collector's bin integrals and the analyzer's pilot export
+against a hand-specified state trace, without changing production code. Bins
+before t0 are retained for startup inspection. Pilot evidence is separate from
+single-queue validation and from the main network factor-study data.

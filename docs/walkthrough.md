@@ -6,10 +6,131 @@ This project models a request-processing system with an ingress station, a CPU
 station and a disk station. We study how the external arrival rate and the
 probability of disk feedback affect response time, request loss and resource use.
 
-Run all PowerShell examples from the repository root with `.venv` activated.
-The sections below explain the completed implementation and its verification cases.
+Start with the environment setup below. All later PowerShell examples run
+from the repository root with `.venv` activated.
 
-## 1. Objectives and scope
+## 1. Install and prepare the environment
+
+### 1.1. Prerequisites
+
+The complete project is checked on Windows with CPython 3.14.6. Use Python
+3.14 for this walkthrough; the coroutine scheduler uses a CPython-specific
+asyncio implementation detail. You need:
+
+- [Python for Windows](https://docs.python.org/3.14/using/windows.html).
+- [Git for Windows](https://git-scm.com/install/windows).
+- A GitHub account with access to this repository if cloning it.
+
+Install Python/Git using their official instructions, then open a **new
+PowerShell terminal** and verify both commands:
+
+```powershell
+python --version
+git --version
+```
+
+If you use the Python install manager, install/select the 3.14 runtime explicitly:
+
+```powershell
+py install 3.14
+py -V:3.14 --version
+```
+
+The `py install` command above belongs to the current Python install manager.
+An older Python launcher may not support it; use the official Windows guide
+linked above rather than treating the command as a project dependency.
+If the default `python` points to another runtime, create the project environment
+with `py -V:3.14 -m venv .venv` in step 1.3 instead.
+
+Python should report 3.14.x. If either command is not found, complete its PATH
+setup in the official installation instructions and reopen PowerShell before
+continuing. No Docker, database, cloud account, API key or separate traffic
+generator is required. Internet is needed to clone/download dependencies;
+simulation and analysis then run locally.
+
+### 1.2. Obtain the source and enter its root directory
+
+Clone into a parent folder of your choice:
+
+```powershell
+git clone https://github.com/lephgvu/spe.git
+cd spe
+```
+
+If using the submission ZIP instead, extract it and open PowerShell in the
+`spe` folder containing README.md and pyproject.toml. Do not clone again inside
+that folder. Verify your location:
+
+```powershell
+Get-Location
+Test-Path pyproject.toml
+Test-Path requirements.txt
+```
+
+Both Test-Path commands must print True. All later commands run from this root.
+
+### 1.3. Create and activate a project environment
+
+Create `.venv` once, using the Python version verified above:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -c "import sys; print(sys.executable)"
+```
+
+The interpreter path must end in `spe\.venv\Scripts\python.exe`. The prompt
+normally starts with `(.venv)`. If PowerShell blocks Activate.ps1, allow local
+scripts for this terminal session only and retry:
+
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned
+.\.venv\Scripts\Activate.ps1
+```
+
+This policy override is scoped to the current process, not the machine. When
+opening a new terminal, enter the repo and activate again; do not recreate
+`.venv` each time. Use `deactivate` to leave the environment.
+
+### 1.4. Install the local package and all dependencies
+
+With `.venv` active, install **both** the editable project package and the
+analysis/plotting libraries before running the full test suite:
+
+```powershell
+python -m pip install -e .
+python -m pip install -r requirements.txt
+python -c "import bkitevsim, spe_sim, scipy, matplotlib; print('Environment ready')"
+```
+
+`-e .` makes the packages under src/ importable and uses source edits directly.
+requirements.txt installs SciPy for Student-t critical values and Matplotlib
+for plots, together with their dependencies. Expected final output is
+`Environment ready`. Installing only the local package is insufficient for
+the full suite because analysis tests also import these libraries.
+
+### 1.5. Check the installation end to end
+
+```powershell
+$env:SHOW_TRACE = "0"
+python -m unittest discover -s tests -v
+python experiments/run_experiments.py --config configs/smoke.json --output results/local/setup_smoke_01
+```
+
+Expect 56 passing tests with OK, then `SMOKE 0 COMPLETED`. Some tests deliberately
+log an event-loop failure and assert that it is detected; the test summary must
+still be OK. The smoke output directory contains manifest.json and runs.jsonl.
+If that folder already contains a run, use setup_smoke_02 rather than overwriting
+it. Personal outputs under results/local/ are ignored by Git.
+
+If an import fails, check `sys.executable` first, activate the environment and
+repeat the two installation commands above. For `No module named bkitevsim` or
+`spe_sim`, verify that `pip install -e .` ran from this repository root. For a
+SciPy/Matplotlib import error, verify the requirements installation completed.
+
+After these checks, continue with the model, code walkthrough and experiments.
+
+## 2. Objectives and scope
 
 - Implement the queueing network specified in the Phase 1 design.
 - Coordinate request flows with coroutines, admission ACKs and Futures.
@@ -20,7 +141,7 @@ The sections below explain the completed implementation and its verification cas
 The model uses simulated time. CPU and Disk represent service resources in the
 model; their utilization is not a measurement of the host computer.
 
-## 2. Model and request flow
+## 3. Model and request flow
 
 An external request follows this route:
 
@@ -52,85 +173,52 @@ An admission ACK reports whether a station accepted a visit. A separate
 completion Future reports that service for that visit has finished. Awaiting a
 Future suspends that request's coroutine while other eligible events proceed.
 
-## 3. Repository structure
+## 4. Repository structure
 
 ```text
 spe/
-|-- README.md              # Project overview and entry point for the walkthrough
-|-- LICENSE                # Original course framework license
-|-- .gitignore             # Local environments, caches and personal run outputs
-|-- requirements.txt       # Analysis and plotting dependencies
-|-- src/                   # Framework and complete queueing model source
-|-- configs/               # JSON parameters for smoke, pilot and main studies
-|-- workloads/             # Arrival, service and routing workload definitions
-|-- experiments/           # Experiment runners, theory comparison and plotting
-|-- tests/                 # Deterministic, component and integration tests
-|-- docs/
-|   `-- diagrams/          # Architecture, topology and UML images
-`-- results/               # Saved run data, summaries and figures
+├── README.md                 # Overview, diagrams and quick start
+├── LICENSE                   # Original course framework license
+├── pyproject.toml            # Local Python package definition
+├── requirements.txt          # Analysis and plotting dependencies
+├── .gitignore
+├── .gitattributes
+├── src/
+│   ├── bkitevsim/            # Course framework and DES scheduler
+│   └── spe_sim/              # Stations, network, operations, metrics and theory
+├── configs/                  # JSON configurations for runs and studies
+├── experiments/              # Batch runner and saved-run analysis
+├── workloads/                # Workload definitions
+├── tests/                    # Known-answer and integration checks
+├── docs/
+│   ├── diagrams/             # Diagram images
+│   ├── walkthrough.md        # Full setup and detailed user manual
+│   ├── report.md             # Phase 2 report
+│   └── Spe-Ass-Spec-YY-A.pdf  # Phase 1 specification
+└── results/
+    ├── network/              # Main network run records and manifest
+    ├── singles/              # Single-queue run records and manifest
+    ├── pilot/                # Separate startup diagnostics
+    ├── analysis/             # Tables, plots and analysis manifests
+    └── checks/               # Integrity and package verification snapshots
 ```
 
 The framework, network, operations, measurement, experiment runner and analysis
 are implemented and checked. Saved main-study data and reports are included.
 
-The intended code layout is `src/bkitevsim/` for the teacher framework and
-`src/spe_sim/` for the group's model. Small modules will separate data contracts,
+The code layout is `src/bkitevsim/` for the teacher framework and
+`src/spe_sim/` for the group's model. Small modules separate data contracts,
 queue stations, routing, operation lifecycle and metrics. A module is added when
 its implementation and checks are reviewed; placeholder implementations are not
 part of this setup.
 
-Workload parameters will remain in `configs/`. `workloads/` explains their
+Workload parameters remain in `configs/`. `workloads/` explains their
 meaning; arrivals and service times are sampled inside the simulation rather
 than generated as a second, independent input dataset.
 
-## 4. Environment setup
-
-The existing handoff was checked on Windows with CPython 3.14.6. This checkout
-will be checked again as the implementation is integrated.
-
-Run this setup once from the repository root in PowerShell:
-
-```powershell
-python --version
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -e .
-```
-
-Activation adds this environment's Scripts directory to the current shell's
-PATH. The prompt normally starts with `(.venv)`; verify the interpreter with:
-
-```powershell
-python -c "import sys; print(sys.executable)"
-```
-
-The printed path should end in `spe\.venv\Scripts\python.exe`. All commands
-below use `python` from this activated environment. When opening a new terminal,
-return to the repository and activate again. Use `deactivate` to leave the
-environment; this does not delete it.
-
-If PowerShell blocks Activate.ps1 because script execution is disabled, enable
-local scripts for this terminal session and retry:
-
-```powershell
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned
-.\.venv\Scripts\Activate.ps1
-```
-
-The current event/queue tests need only the standard library and the editable
-local package. Install the analysis dependencies when reaching the experiment
-step:
-
-```powershell
-python -m pip install -r requirements.txt
-```
-
-Matplotlib plots the results and SciPy supplies Student-t critical values for
-confidence intervals.
-
 ## 5. Configuration and workload
 
-Configuration files will use JSON to match the simulation runner.
+Configuration files use JSON to match the simulation runner.
 The external source uses exponential interarrival times (a Poisson process).
 Service times are exponential and routing decisions use probability p.
 Internal CPU/Disk arrivals are determined by routing, feedback and admission.
@@ -171,7 +259,6 @@ events created at the simulation end time. V03 checks a station against a
 hand-calculated trace; V04 checks two overlapping services sharing one waiting
 queue. The no-feedback network test checks end-to-end routing. Failure-path tests deliberately
 produce `Event loop failure` log lines; their assertions must still pass.
-See [source provenance](source_provenance.md) for attribution and local edits.
 
 ### Scheduler walkthrough
 

@@ -42,6 +42,5 @@ holds pending OperationRecords and resolves their admission Futures. RouterLP
 owns separate visit-completion Futures. NetworkResult reports whole-run counts;
 MetricsCollector selects requests by external arrival time for measurement.
 
-[Editable source](diagrams/SPE.drawio) contains all four pages. The current Drive
-copy is available through the draw.io link in README. Exports use Arial and
+[Edit the four diagrams in draw.io](https://app.diagrams.net/#G17IQZJKUwo-n-FFWly3ED94lCBUA024Mz). Diagram images use Arial and
 exclude standalone titles, subtitles and descriptive footnotes.

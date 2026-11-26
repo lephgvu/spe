@@ -27,14 +27,12 @@ The runner creates a fresh model and collector for each replication. The DES
 scheduler controls simulated time. Admission ACK and service completion use
 separate Futures, so waiting request coroutines do not block other eligible work.
 
-<details>
-<summary>Class diagram</summary>
+### Class diagram
 
 ![Model classes](docs/diagrams/classes_model.png)
 
-</details>
 
-[Network and data diagrams](docs/design.md) | [Editable draw.io source](docs/diagrams/SPE.drawio) | [Edit in draw.io](https://app.diagrams.net/#G17IQZJKUwo-n-FFWly3ED94lCBUA024Mz)
+[Edit diagrams in draw.io](https://app.diagrams.net/#G17IQZJKUwo-n-FFWly3ED94lCBUA024Mz)
 
 ## Quick start
 
@@ -70,14 +68,12 @@ Higher arrival load puts CPU near full utilization in A80. High feedback puts
 Disk near full utilization in P07. Read completed-request response together
 with loss and throughput; response alone does not describe rejected requests.
 
-<details>
-<summary>Arrival-rate and feedback plots (mean and 95% CI)</summary>
+### Arrival-rate and feedback plots
 
 ![Arrival-rate study](results/analysis/network/alpha.png)
 
 ![Feedback study](results/analysis/network/p.png)
 
-</details>
 
 To regenerate the network tables and plots from saved runs:
 
@@ -97,19 +93,36 @@ Single-queue R errors range from 0.036% to 1.369%. One throughput reference
 ## Repository and documents
 
 ```text
-src/bkitevsim/   Course framework and scheduler
-src/spe_sim/    Requests, stations, routing, operations, measurement and theory
-configs/       Smoke, pilot and experiment parameters (JSON)
-experiments/   Run batches and analyze saved data
-workloads/     Workload definitions
-tests/         Known-answer, lifecycle and integration checks
-docs/          Reports, diagrams and detailed manual
-results/       Raw runs, manifests, summaries and plots
+spe/
+├── README.md                 # Overview, diagrams and quick start
+├── LICENSE                   # Original course framework license
+├── pyproject.toml            # Local Python package definition
+├── requirements.txt          # Analysis and plotting dependencies
+├── .gitignore
+├── .gitattributes
+├── src/
+│   ├── bkitevsim/            # Course framework and DES scheduler
+│   └── spe_sim/              # Stations, network, operations, metrics and theory
+├── configs/                  # JSON configurations for runs and studies
+├── experiments/              # Batch runner and saved-run analysis
+├── workloads/                # Workload definitions
+├── tests/                    # Known-answer and integration checks
+├── docs/
+│   ├── diagrams/             # Diagram images
+│   ├── walkthrough.md        # Full setup and detailed user manual
+│   ├── report.md             # Phase 2 report
+│   └── Spe-Ass-Spec-YY-A.pdf  # Phase 1 specification
+└── results/
+    ├── network/              # Main network run records and manifest
+    ├── singles/              # Single-queue run records and manifest
+    ├── pilot/                # Separate startup diagnostics
+    ├── analysis/             # Tables, plots and analysis manifests
+    └── checks/               # Integrity and package verification snapshots
 ```
 
 - [User manual and test walkthrough](docs/walkthrough.md)
-- [Phase 2 report (PDF)](docs/report.pdf) / [report text](docs/report.md)
+- [Phase 2 report](docs/report.md)
 - [Phase 1 specification](docs/Spe-Ass-Spec-YY-A.pdf)
-- [Pilot observations](docs/network_pilot.md) / [source attribution](docs/source_provenance.md)
+- [Pilot observations](docs/network_pilot.md)
 
 Original notices and the course framework [license](LICENSE) are retained.

@@ -5,4 +5,3 @@
 *.json text eol=crlf
 *.jsonl text eol=crlf
 *.csv text eol=crlf
-*.drawio text eol=lf

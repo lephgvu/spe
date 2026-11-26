@@ -1,0 +1,156 @@
+{
+  "defaults": {
+    "kind": "single",
+    "t0": 100,
+    "t1": 1100,
+    "tend": 1200,
+    "base_seed": 261,
+    "replications": 10
+  },
+  "cases": [
+    {
+      "id": "MM1_5",
+      "model": "MM1",
+      "alpha": 5,
+      "resources": {
+        "Queue": {
+          "c": 1,
+          "B": null,
+          "mean_service_s": 0.1
+        }
+      }
+    },
+    {
+      "id": "MM1_8",
+      "model": "MM1",
+      "alpha": 8,
+      "resources": {
+        "Queue": {
+          "c": 1,
+          "B": null,
+          "mean_service_s": 0.1
+        }
+      }
+    },
+    {
+      "id": "MM1K_5",
+      "model": "MM1K",
+      "alpha": 5,
+      "resources": {
+        "Queue": {
+          "c": 1,
+          "B": 5,
+          "mean_service_s": 0.1
+        }
+      }
+    },
+    {
+      "id": "MM1K_12",
+      "model": "MM1K",
+      "alpha": 12,
+      "resources": {
+        "Queue": {
+          "c": 1,
+          "B": 5,
+          "mean_service_s": 0.1
+        }
+      }
+    },
+    {
+      "id": "MMinf_5",
+      "model": "MMinf",
+      "alpha": 5,
+      "resources": {
+        "Queue": {
+          "c": null,
+          "B": null,
+          "mean_service_s": 0.1
+        }
+      }
+    },
+    {
+      "id": "MMinf_20",
+      "model": "MMinf",
+      "alpha": 20,
+      "resources": {
+        "Queue": {
+          "c": null,
+          "B": null,
+          "mean_service_s": 0.1
+        }
+      }
+    },
+    {
+      "id": "MMnn_15",
+      "model": "MMnn",
+      "alpha": 15,
+      "resources": {
+        "Queue": {
+          "c": 3,
+          "B": 3,
+          "mean_service_s": 0.1
+        }
+      }
+    },
+    {
+      "id": "MMnn_36",
+      "model": "MMnn",
+      "alpha": 36,
+      "resources": {
+        "Queue": {
+          "c": 3,
+          "B": 3,
+          "mean_service_s": 0.1
+        }
+      }
+    },
+    {
+      "id": "MMc_15",
+      "model": "MMc",
+      "alpha": 15,
+      "resources": {
+        "Queue": {
+          "c": 3,
+          "B": null,
+          "mean_service_s": 0.1
+        }
+      }
+    },
+    {
+      "id": "MMc_24",
+      "model": "MMc",
+      "alpha": 24,
+      "resources": {
+        "Queue": {
+          "c": 3,
+          "B": null,
+          "mean_service_s": 0.1
+        }
+      }
+    },
+    {
+      "id": "MMcK_15",
+      "model": "MMcK",
+      "alpha": 15,
+      "resources": {
+        "Queue": {
+          "c": 3,
+          "B": 8,
+          "mean_service_s": 0.1
+        }
+      }
+    },
+    {
+      "id": "MMcK_36",
+      "model": "MMcK",
+      "alpha": 36,
+      "resources": {
+        "Queue": {
+          "c": 3,
+          "B": 8,
+          "mean_service_s": 0.1
+        }
+      }
+    }
+  ]
+}

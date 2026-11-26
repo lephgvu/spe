@@ -1,0 +1,26 @@
+{
+  "runs": 120,
+  "cases": 12,
+  "all_completed": true,
+  "replication_sets_valid": true,
+  "source_hashes_match": true,
+  "analysis_hashes_match": true,
+  "request_conservation": true,
+  "station_bounds": true,
+  "selected_unfinished": 0,
+  "R_error_range_percent": [
+    0.036115887706508754,
+    1.3685221191616297
+  ],
+  "outside_CI": [
+    {
+      "config": "MMnn_15",
+      "metric": "X",
+      "mean": "12.9191",
+      "theory": "12.985074626865673",
+      "CI_low": "12.859873084939656",
+      "CI_high": "12.978326915060345",
+      "relative_error_percent": "0.5080804597701246"
+    }
+  ]
+}

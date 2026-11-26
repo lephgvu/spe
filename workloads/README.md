@@ -20,3 +20,13 @@ The number of arrivals over 10 s is random, not fixed to alpha*10.
 The smoke run uses [1,9) for measurement and runs to time 10 while keeping the
 source active. This short run checks the pipeline. It is not evidence that
 one second of warm-up is adequate for the main performance study.
+
+## Single-queue validation workload
+
+The six-model suite reuses the external Poisson source and exponential service
+sampler with a single station. Here alpha is lambda, the arrival rate at that
+station. Mean service is 0.1 s per server for every case. The suite varies c,
+B and arrival rate according to configs/single_validation.json. Unlike the
+network, this model has no routing or feedback, so analytical single-station
+references apply under the stated assumptions. Capacities count service and
+waiting positions together; null represents unlimited resources/capacity.

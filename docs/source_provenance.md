@@ -187,3 +187,11 @@ samples, zero observed variation, incomplete/duplicate/failed runs, mixed source
 versions and factor controls. The statistical method is referenced to NIST's
 confidence limits for the mean (linked in README). The new M/M/1 configuration
 uses ten replications; no prior one-run record is pooled into that batch.
+
+## Six-model validation suite
+
+`configs/single_validation.json` is copied unchanged from the YY-A handoff.
+Its 12 cases specify two arrival rates per model and ten replications per case.
+This checkpoint adds configuration and workload documentation only; simulation,
+reference and analysis code are unchanged. The full suite is run afresh in the
+current repository. Earlier teaching outputs are not pooled into its samples.

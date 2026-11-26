@@ -658,6 +658,58 @@ hashes, input manifest hashes and analysis library versions. Only the specified
 input batch is analyzed; the earlier one-run check is not added as an eleventh
 replication. No network factor plots are generated from a single-queue batch.
 
+### Full six-model single-queue validation
+
+`configs/single_validation.json` contains 12 cases: two arrival rates for each
+of six models, ten independent replications per case (120 runs total).
+All use mean service=0.1 s per server (mu=10/s), window [100,1100), follow-up
+until 1200, and seeds 261..270. K is total capacity and is represented by B.
+
+| Model | c | B | Maximum waiting jobs | lambda (requests/s) |
+| --- | ---: | ---: | --- | --- |
+| M/M/1 | 1 | unlimited | unlimited | 5, 8 |
+| M/M/1/K | 1 | 5 | 4 | 5, 12 |
+| M/M/infinity | unlimited | unlimited | 0 | 5, 20 |
+| M/M/n/n | 3 | 3 | 0 | 15, 36 |
+| M/M/c | 3 | unlimited | unlimited | 15, 24 |
+| M/M/c/K | 3 | 8 | 5 | 15, 36 |
+
+JSON null denotes unlimited capacity or server count. Infinite-server service
+starts immediately, so R=1/mu and Lq=0; normalized utilization is not defined and
+is left blank in the analysis. M/M/n/n also has no waiting, but finite server
+capacity causes rejection when all servers are busy. For infinite waiting space
+with finite c, use lambda<c*mu for a steady-state comparison. Finite-capacity
+models can reject offered load above c*mu rather than grow without bound.
+
+Run and analyze only the new full suite:
+
+```powershell
+python experiments/run_experiments.py --config configs/single_validation.json --output results/singles
+python experiments/analyze_results.py --input results/singles --output results/analysis/singles
+```
+
+Do not combine the earlier M/M/1 prototype batches with this suite: the M/M/1
+lambda=5 case repeats the same seed/settings as the teaching batch. Including
+both would not provide additional independent replications.
+
+Inspect response comparisons and request counts:
+
+```powershell
+Import-Csv results/analysis/singles/summary.csv | Where-Object metric -eq 'R' | Format-Table config, mean, CI_low, CI_high, theory, relative_error_percent
+Import-Csv results/analysis/singles/counts.csv | Format-Table config, N_sum, completed_sum, dropped_sum, unfinished_sum
+```
+
+Each mean/CI uses the ten replications of that case, not the number of requests.
+Record relative errors and theory/CI comparisons for all applicable metrics.
+An interval containing theory is supporting evidence, not a complete correctness
+proof. Preserve any discrepancy and examine its magnitude, sampling uncertainty
+and relevant verification checks. Outputs under results/singles and
+results/analysis/singles are intended as reviewable validation evidence, unlike
+personal outputs under results/local. Add these files only after reviewing them.
+The configuration and reference code reuse the same QueueNodeLP; there are not
+six separately implemented simulators. The completed batch and retained
+throughput discrepancy are described in [single-queue validation results](docs/single_queue_validation.md).
+
 ## 7. Experiments and results
 
 The planned network studies vary one factor at a time:

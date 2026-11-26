@@ -137,3 +137,19 @@ the handoff's three-LP delayed admission test and prints actual send/work/resume
 observations. These are integration verification additions; they do not change
 or replace Dev2's operation implementation. Same-time handler-order tests use
 explicit unit-test injection; the delayed admission test runs the DES scheduler.
+
+## Shared measurement collector
+
+`src/spe_sim/metrics.py` is imported from the YY-A handoff collector, with added
+method/class documentation and unchanged calculation logic. `tests/test_metrics.py`
+adapts its hand-calculation, boundary, empty/unfinished checks from the handoff's
+`test_final_integration.py`. The arrival-window selection test now feeds callbacks chronologically
+and displays membership and completion-window inclusion separately. A new
+integration check connects the shared collector to the existing p=0 network
+trace. No stochastic experiment results are introduced by this checkpoint.
+
+The metrics test output now uses explicit arrival-window wording instead of
+cohort labels. Additional output displays actual collector areas, outcome
+counts and an unfinished-request example, with assertions against the known
+one-server trace. These changes affect verification output/documentation only;
+the shared collector calculation code is unchanged.

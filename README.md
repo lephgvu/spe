@@ -67,11 +67,11 @@ spe/
 `-- results/               # Saved run data, summaries and figures
 ```
 
-The Dev1 platform is integrated: Event, queues, scheduler, Request/Visit,
-QueueNodeLP, Simulation and failure checks. The Dev2 branch adds network routing
-and operation management, with deterministic no-feedback and feedback traces.
-Feedback rejection, operation lifecycle and delayed-ACK progress are also checked. Remaining
-empty directories use `.gitkeep`.
+The Dev1 platform and Dev2 network/operations are integrated into main.
+This branch adds the shared MetricsCollector and known-answer measurement tests,
+including a callback integration check with the no-feedback network. Experiment
+runners, configurations and statistical analysis follow in separate steps.
+Remaining empty directories use `.gitkeep`.
 
 The intended code layout is `src/bkitevsim/` for the teacher framework and
 `src/spe_sim/` for the group's model. Small modules will separate data contracts,
@@ -164,7 +164,7 @@ $env:SHOW_TRACE = "0"
 python -m unittest discover -s tests -v
 ```
 
-The expected result is thirty passing tests. V01 checks queue ordering. V02
+The expected result is thirty-five passing tests. V01 checks queue ordering. V02
 checks same-time cascading events and coroutine continuations. Additional
 integration tests check tie order, invalid timestamps, missing receivers and
 events created at the simulation end time. V03 checks a station against a
@@ -458,6 +458,85 @@ The delayed-ACK test uses the DES scheduler: the sender waits from simulation
 time 1 to 3, an independent LP handles WORK at time 2 while one operation is
 still pending, and the sender resumes at time 3 with zero pending operations.
 This checks admission waiting separately from the Disk service completion wait.
+
+### Measurement: requests selected by arrival time versus completion time
+
+`src/spe_sim/metrics.py` supplies the collector used by the network and later
+single-queue experiments. Earlier test collectors were local verification helpers.
+
+```powershell
+$env:SHOW_TRACE = "1"
+python -m unittest tests.test_metrics.MetricsTests.test_cohort_differs_from_completion_window -v
+```
+
+Use [1,3) as a small measurement window and follow requests until time 5.
+Select requests by their **external arrival time** for response and loss:
+
+| Request | External arrival | Completion | Arrives in [1,3)? | Completes in [1,3)? |
+| --- | ---: | ---: | --- | --- |
+| A | 0 | 2 | No | Yes |
+| B | 1 | 3 | Yes | No |
+| C | 3 | 5 | No | No |
+
+Only B arrives during the window, so the selected set is {B} and N=1.
+Follow B after the window closes to obtain its outcome. B completes at 3,
+so its response time is 3-1=2 s. A is not selected for response/loss because
+it arrived before the window; C is not selected because time 3 is excluded.
+
+Throughput uses a different count: requests that **complete** in [1,3).
+Only A completes inside that interval, so X=1/(3-1)=0.5 requests/s.
+B's completion at exactly 3 is outside the throughput window even though B
+is selected for response/loss. The interval includes its left endpoint and
+excludes its right endpoint.
+
+The output labels `Selected requests N` and `Arrives in window?` refer to
+external requests whose arrival times are inside the measurement window.
+The collection is still named `cohort` internally; this identifier does not
+change the explicit arrival-time selection rule.
+
+```powershell
+$env:SHOW_TRACE = "0"
+python -m unittest tests.test_metrics -v
+```
+
+The five checks cover arrival-window boundaries, hand-calculated time integrals,
+empty windows, unfinished requests and integration with the no-feedback network.
+If no external request arrives in the window, R and P_drop are None. Selected
+requests still unfinished at the end of follow-up are counted separately; zero
+observed loss does not establish that those requests will eventually complete.
+
+Use concrete state descriptions for the time averages: L is the average number
+of requests in the system (waiting plus in service), Lq is the average number
+waiting, and U is the fraction of available server time used. L/Lq are computed
+from state-duration integrals, not by averaging event snapshots. This describes
+simulated requests and service positions, rather than people or host CPU usage.
+
+### Shared collector: loss, unfinished and time averages
+
+With traces enabled, the full metrics module prints the selected-request check,
+the known one-server measurements and an unfinished-request example:
+
+```powershell
+$env:SHOW_TRACE = "1"
+python -m unittest tests.test_metrics -v
+```
+
+The [0,5) one-server check feeds the same known state changes as V03 to the
+shared collector. A completes at 2, B completes at 4 after arriving at 0.5,
+and C drops at 1. There are 3 selected requests = 2 completed + 1 dropped +
+0 unfinished. Observed loss is 1/3, R=(2+3.5)/2=2.75 s and X=2/5=0.4 requests/s.
+
+The server is busy for 4 s, so U=4/(1*5)=0.8. One request waits from 0.5 to 2,
+so waiting request-time is 1*1.5=1.5 request-seconds and Lq=1.5/5=0.3.
+Each state is weighted by how long it lasts. The collector integrates its saved
+old state up to the callback time, then stores the new state reported by the
+station. It includes the final idle interval [4,5) in the window duration.
+
+In the unfinished example, one selected request has no terminal outcome by the
+follow-up end: completed=0, dropped=0, unfinished=1. R is None because no selected
+request completed. Observed loss is 0, but the request has not been shown to
+succeed. An empty selected set instead has N=0 and P_drop=None because its loss
+denominator is zero. Both conditions need explicit counts when reporting results.
 
 ## 7. Experiments and results
 

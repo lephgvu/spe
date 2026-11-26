@@ -66,3 +66,14 @@ trace rather than an M/M/1/K experiment: its arrivals and service durations are
 fixed, so no steady-state Markovian claim is made. The small collector in this
 test is a verification helper; the experiment collector is integrated later.
 Original copyright notices remain in the imported files.
+
+## Two-server verification
+
+`tests/test_v04_multi_server.py` originates from Dev1's test at `e22f5bf`,
+as retained in the YY-A handoff. Integration changes update package imports,
+label the fixed-arrival/fixed-service trace as deterministic, and shorten the
+printed actions. The model counts busy identical servers; the trace does not
+claim to observe persistent server IDs. An added assertion checks the complete
+observed state sequence, so unexpected callbacks or incorrect state values
+fail the test rather than merely printing a FAIL row. QueueNodeLP itself is
+unchanged in this step.

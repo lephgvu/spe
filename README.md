@@ -69,7 +69,7 @@ spe/
 
 The current feature branch includes Event, priority queues, logical processes
 and the coroutine scheduler, plus Request/Visit contracts and QueueNodeLP.
-V01/V02, scheduler boundaries and the V03 single-server trace are integrated.
+V01/V02, scheduler boundaries and V03/V04 single- and two-server traces are integrated.
 Network integration follows in a separate step. Remaining empty directories
 use `.gitkeep`.
 
@@ -164,11 +164,12 @@ $env:SHOW_TRACE = "0"
 python -m unittest discover -s tests -v
 ```
 
-The expected result is twelve passing tests. V01 checks queue ordering. V02
+The expected result is thirteen passing tests. V01 checks queue ordering. V02
 checks same-time cascading events and coroutine continuations. Additional
 integration tests check tie order, invalid timestamps, missing receivers and
 events created at the simulation end time. V03 checks a station against a
-hand-calculated trace. Failure-path tests deliberately
+hand-calculated trace; V04 checks two overlapping services sharing one waiting
+queue. Failure-path tests deliberately
 produce `Event loop failure` log lines; their assertions must still pass.
 See [source provenance](docs/source_provenance.md) for attribution and local edits.
 
@@ -256,6 +257,35 @@ Over [0,5), utilization is 4/5=0.8 and mean queue length is 1.5/5=0.3.
 Completed response times are 2 s for A and 3.5 s for B, giving mean R=2.75 s.
 Observed loss is 1/3 and throughput is 2/5=0.4 jobs/s. These are finite-trace
 calculations, not steady-state analytical queueing results.
+
+
+### Two servers sharing one waiting queue
+
+The same QueueNodeLP implementation accepts c=2, B=3. Two requests can receive
+service at overlapping simulation times, with space for one additional waiting
+request. This changes modeled service capacity, not the number of Python threads.
+The implementation counts busy identical servers; it does not assign server IDs.
+
+```powershell
+$env:SHOW_TRACE = "1"
+python -m unittest tests.test_v04_multi_server -v
+```
+
+Each service takes exactly 2 s. Expected behavior:
+
+| Time (s) | Event | Action | nq | ns |
+| ---: | --- | --- | ---: | ---: |
+| 0 | A arrives | Start A | 0 | 1 |
+| 0.1 | B arrives | Start B on the other idle server | 0 | 2 |
+| 0.2 | C arrives | Wait in the shared FCFS queue | 1 | 2 |
+| 0.3 | D arrives | Reject: occupancy is already 3 | 1 | 2 |
+| 2 | A completes | Start C immediately | 0 | 2 |
+| 2.1 | B completes | One server remains busy with C | 0 | 1 |
+| 4 | C completes | Both servers idle | 0 | 0 |
+
+A and B start immediately. C waits 2-0.2=1.8 s. At time 2, the station frees
+A's server and starts C before reporting its new state; ns therefore remains 2.
+At every reported state, 0 <= ns <= c and 0 <= nq+ns <= B must hold.
 
 ## 7. Experiments and results
 

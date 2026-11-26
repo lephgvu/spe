@@ -70,7 +70,7 @@ spe/
 The Dev1 platform is integrated: Event, queues, scheduler, Request/Visit,
 QueueNodeLP, Simulation and failure checks. The Dev2 branch adds network routing
 and operation management, with deterministic no-feedback and feedback traces.
-Feedback rejection and operation edge cases are reviewed in subsequent steps. Remaining
+Feedback rejection is also checked; operation edge cases follow next. Remaining
 empty directories use `.gitkeep`.
 
 The intended code layout is `src/bkitevsim/` for the teacher framework and
@@ -164,7 +164,7 @@ $env:SHOW_TRACE = "0"
 python -m unittest discover -s tests -v
 ```
 
-The expected result is twenty-one passing tests. V01 checks queue ordering. V02
+The expected result is twenty-two passing tests. V01 checks queue ordering. V02
 checks same-time cascading events and coroutine continuations. Additional
 integration tests check tie order, invalid timestamps, missing receivers and
 events created at the simulation end time. V03 checks a station against a
@@ -389,6 +389,42 @@ Here A is being served by Disk during [3,6), so its coroutine waits but Disk's
 nq remains zero. All station queue lengths are zero in this trace. This test
 checks progress and resource release during an asynchronous wait; it does not
 measure a speedup relative to blocking execution.
+
+### Dev2: feedback rejected by a full CPU
+
+```powershell
+$env:SHOW_TRACE = "1"
+python -m unittest tests.test_v07_feedback_drop_cpu_full -v
+```
+
+The routing path is forced for verification, not sampled from p. CPU uses c=1,
+B=1: its sole service position consumes the entire capacity, so there is no
+waiting room. Ingress service is fixed to 1 s and Disk to 3 s. A's first CPU
+service takes 1 s; B's takes 10 s. A arrives at 0; B arrives at 1.5.
+
+| Time (s) | Event | Expected behavior |
+| ---: | --- | --- |
+| 0 | A arrives | Start Ingress |
+| 1 | A leaves Ingress | Start CPU |
+| 1.5 | B arrives | Start Ingress |
+| 2 | A leaves CPU | Start Disk; CPU is free |
+| 2.5 | B leaves Ingress | Start CPU, finishing at 12.5 |
+| 5 | A leaves Disk and returns to CPU | Disk frees its server; CPU rejects A |
+| 12.5 | B leaves CPU | B completes at Sink |
+
+At time 5, B occupies CPU's only position, so A's second CPU visit is rejected
+without starting service. A becomes DROPPED once, leaves the network, never
+retries and does not reach Sink. The rejected visit still receives a new visit ID.
+Disk is already idle, and B's CPU service continues unchanged.
+
+There are two external requests: one completes and one drops, with none
+unfinished. The CPU sees three visits (A first, B first, A return), so its
+visit-level rejection fraction is 1/3. Network request loss is 1/2. These ratios
+have different denominators and must not be substituted for each other.
+
+Seven admission operations succeed as communications: six carry acceptance and
+one carries rejection. Rejection is a modeled loss, not an operation failure.
+The run returns COMPLETED; no operation or completion Future is left pending.
 
 ## 7. Experiments and results
 

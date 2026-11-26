@@ -115,3 +115,13 @@ unchanged. The test deliberately forces A through Disk exactly once; the p=0.3
 argument is not the routing mechanism in this verification case. Assertions
 check service intervals, visit IDs, actual wait/resume records, CPU state,
 request conservation and operation/completion cleanup.
+
+## Dev2 feedback rejection trace
+
+`tests/test_v07_feedback_drop_cpu_full.py` is imported from upstream Dev2 at
+`a86871d`, using the YY-A handoff version. Only package imports and trailing
+whitespace are adapted. Model implementations are unchanged. The test checks
+that a returning request is rejected exactly once at a full CPU, Disk has
+already released its server, no retry occurs, and ACK rejection remains a
+successful operation. It also distinguishes station visit rejection (1/3)
+from end-to-end request loss (1/2).

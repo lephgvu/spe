@@ -77,3 +77,16 @@ claim to observe persistent server IDs. An added assertion checks the complete
 observed state sequence, so unexpected callbacks or incorrect state values
 fail the test rather than merely printing a FAIL row. QueueNodeLP itself is
 unchanged in this step.
+
+## Simulation assembly and fail-fast tests
+
+Simulation, the dispatcher module and the five fail-fast tests originate from
+the teacher framework and Dev1 snapshot at `e22f5bf`, using the versions retained
+in the YY-A handoff. The sequential dispatcher retains the handoff's timestamp
+guard. Integration edits update QueueNodeLP imports, expose Simulation and
+SimulationOptions through `bkitevsim.core`, normalize whitespace, correct
+undefined LogicalProcess type names to BkSysLogicalProcess, and log the actual
+selected dispatcher class. A new smoke test checks public model registration,
+LP creation, dispatcher selection and event execution together. Existing notices
+are retained. Inherited dispatcher alternatives remain framework code; the
+project's coroutine LPs select BkSysCoEventLoop.

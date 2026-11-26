@@ -70,7 +70,8 @@ spe/
 The current feature branch includes Event, priority queues, logical processes
 and the coroutine scheduler, plus Request/Visit contracts and QueueNodeLP.
 V01/V02, scheduler boundaries and V03/V04 single- and two-server traces are integrated.
-Network integration follows in a separate step. Remaining empty directories
+Simulation assembly and fail-fast tests are also integrated. Network integration
+follows in a separate step. Remaining empty directories
 use `.gitkeep`.
 
 The intended code layout is `src/bkitevsim/` for the teacher framework and
@@ -164,7 +165,7 @@ $env:SHOW_TRACE = "0"
 python -m unittest discover -s tests -v
 ```
 
-The expected result is thirteen passing tests. V01 checks queue ordering. V02
+The expected result is nineteen passing tests. V01 checks queue ordering. V02
 checks same-time cascading events and coroutine continuations. Additional
 integration tests check tie order, invalid timestamps, missing receivers and
 events created at the simulation end time. V03 checks a station against a
@@ -286,6 +287,38 @@ Each service takes exactly 2 s. Expected behavior:
 A and B start immediately. C waits 2-0.2=1.8 s. At time 2, the station frees
 A's server and starts C before reporting its new state; ns therefore remains 2.
 At every reported state, 0 <= ns <= c and 0 <= nq+ns <= B must hold.
+
+
+### Simulation assembly and failure behavior
+
+Simulation is the controller used to assemble the model. It creates LPs from
+registered model classes, chooses a dispatcher, registers LPs and runs the
+scheduler. A QueueNodeLP is a BkSysCoLogicalProcess, so Simulation selects
+BkSysCoEventLoop automatically.
+
+```powershell
+python -m unittest tests.test_simulation_smoke -v
+$env:SHOW_TRACE = "1"
+python -m unittest tests.test_fail_fast -v
+```
+
+The smoke test executes the public create/run path: an LP schedules FIRST at
+simulation time 1, its handler schedules SECOND at time 2, and both are observed
+at the expected times. The failure suite checks:
+
+| Case | Expected behavior |
+| --- | --- |
+| Handler raises an exception | Run returns FAILED with the failure reason |
+| LP coroutine raises an exception | Run returns FAILED and pending LP tasks are cleaned up |
+| Event receiver does not exist | Run returns FAILED with the missing LP ID |
+| A wall-clock timeout is requested | NotImplementedError; model timeouts must use scheduled simulation events |
+| Simulation contains QueueNodeLP | Select BkSysCoEventLoop |
+
+FAILED reports a program or communication failure. A request rejected because a
+station is full is a modeled loss (DROPPED); it does not by itself fail the run.
+Error messages in intentional failure tests are expected, but the tests must
+still finish with OK. This suite checks the coroutine scheduler used by this
+project; inherited dispatcher alternatives are not the network's execution mode.
 
 ## 7. Experiments and results
 

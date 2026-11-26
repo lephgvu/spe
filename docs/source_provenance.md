@@ -90,3 +90,18 @@ selected dispatcher class. A new smoke test checks public model registration,
 LP creation, dispatcher selection and event execution together. Existing notices
 are retained. Inherited dispatcher alternatives remain framework code; the
 project's coroutine LPs select BkSysCoEventLoop.
+
+## Dev2 network and admission operations
+
+`src/spe_sim/network.py`, `src/spe_sim/operations.py`,
+`tests/net_test_utils.py` and `tests/test_v06_no_feedback_chain.py` originate
+from the Dev2 contributions merged into upstream `main` at
+[a86871d](https://github.com/archeswyrt/SPE_BTL/commit/a86871d65c68efb488143c086ef3de024fea8cd8).
+The versions retained in the YY-A handoff include the local StationConfig
+validation guard. This integration preserves those implementations, moves their
+imports into `spe_sim`, removes references to private planning notes from module
+documentation and normalizes whitespace. Existing copyright notices are retained.
+
+This checkpoint integrates only the deterministic p=0 network test. The module
+also contains feedback and operation lifecycle paths; their dedicated tests
+are added in subsequent review steps. No experiment results are claimed here.

@@ -67,12 +67,11 @@ spe/
 `-- results/               # Saved run data, summaries and figures
 ```
 
-The current feature branch includes Event, priority queues, logical processes
-and the coroutine scheduler, plus Request/Visit contracts and QueueNodeLP.
-V01/V02, scheduler boundaries and V03/V04 single- and two-server traces are integrated.
-Simulation assembly and fail-fast tests are also integrated. Network integration
-follows in a separate step. Remaining empty directories
-use `.gitkeep`.
+The Dev1 platform is integrated: Event, queues, scheduler, Request/Visit,
+QueueNodeLP, Simulation and failure checks. The Dev2 branch adds network routing
+and operation management, starting with a deterministic no-feedback trace.
+Feedback and operation edge cases are reviewed in subsequent steps. Remaining
+empty directories use `.gitkeep`.
 
 The intended code layout is `src/bkitevsim/` for the teacher framework and
 `src/spe_sim/` for the group's model. Small modules will separate data contracts,
@@ -165,12 +164,12 @@ $env:SHOW_TRACE = "0"
 python -m unittest discover -s tests -v
 ```
 
-The expected result is nineteen passing tests. V01 checks queue ordering. V02
+The expected result is twenty passing tests. V01 checks queue ordering. V02
 checks same-time cascading events and coroutine continuations. Additional
 integration tests check tie order, invalid timestamps, missing receivers and
 events created at the simulation end time. V03 checks a station against a
 hand-calculated trace; V04 checks two overlapping services sharing one waiting
-queue. Failure-path tests deliberately
+queue. The no-feedback network test checks end-to-end routing. Failure-path tests deliberately
 produce `Event loop failure` log lines; their assertions must still pass.
 See [source provenance](docs/source_provenance.md) for attribution and local edits.
 
@@ -319,6 +318,44 @@ station is full is a modeled loss (DROPPED); it does not by itself fail the run.
 Error messages in intentional failure tests are expected, but the tests must
 still finish with OK. This suite checks the coroutine scheduler used by this
 project; inherited dispatcher alternatives are not the network's execution mode.
+
+
+### Dev2: network without feedback
+
+`src/spe_sim/network.py` assembles SourceLP, RouterLP, Ingress/CPU/Disk
+QueueNodeLP instances and SinkLP. `operations.py` pairs each admission ACK with
+its own operation_id and Future. The routing implementation supports p in
+[0,1); the first integrated network test uses p=0.
+
+```powershell
+$env:SHOW_TRACE = "1"
+python -m unittest tests.test_v06_no_feedback_chain -v
+```
+
+This is a deterministic verification case, not the baseline stochastic workload.
+It uses one server and B=5 at each station. Ingress service is fixed to 1 s,
+CPU to 2 s, and Disk is unused. A arrives at 0 s; B arrives at 0.5 s.
+
+| Time (s) | A | B |
+| ---: | --- | --- |
+| 0 | Starts Ingress | Not arrived |
+| 0.5 | Ingress service | Waits at Ingress |
+| 1 | Starts CPU | Starts Ingress |
+| 2 | CPU service | Leaves Ingress; waits at CPU |
+| 3 | Completes at Sink | Starts CPU |
+| 5 | Completed | Completes at Sink |
+
+A's response is 3 s and B's is 5-0.5=4.5 s. Over [0,6), mean completed
+response is 3.75 s, throughput is 2/6 requests/s, and loss is zero. Disk must
+have no visits. The two external requests produce four station visits and six
+admission operations: one for each Ingress/CPU/Sink transfer. Sink does not
+create a station Visit. These counts describe different entities.
+
+RouterLP waits for admission ACK before waiting for a visit's service completion.
+ACK acceptance does not mean service has finished. Operations are control
+exchanges; they do not add external requests. The helper collector in
+`tests/net_test_utils.py` supports deterministic verification, not the later
+experiment pipeline.
 
 ## 7. Experiments and results
 

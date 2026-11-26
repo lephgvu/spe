@@ -211,3 +211,21 @@ specifies seven configurations and ten replications per case, with one shared
 BASE case for both factor studies. Configuration checks confirm that only the
 intended factor changes, resources/windows remain fixed and each plotted study
 contains four distinct numeric levels. Simulation and analysis code are unchanged.
+
+## Final diagrams and reports
+
+The four-page SPE.drawio document was exported from the user's open Drive
+file, edited to match current entry points/classes, and saved back to that
+same Drive document. Repository PNGs export the same graph models without
+standalone titles, subtitles or prose notes. The original page IDs are retained.
+Model/data diagrams add the shared collector, single-queue driver and whole-run
+result type; NetworkResult.ok is shown as a read-only property.
+
+README is a short entry point; the detailed English walkthrough was moved to
+docs/walkthrough.md. The Phase 2 report is generated from current saved results
+and the revised diagrams. The original Phase 1 PDF is retained with its cover
+group identifier updated to YY-A. No simulation or analysis code was changed
+while preparing these documentation artifacts.
+
+Git attributes preserve the Python line endings used by the recorded source
+hashes and treat PDF/PNG files as binary to prevent conversion during checkout.

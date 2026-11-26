@@ -1,0 +1,39 @@
+{
+  "tests_passed": 56,
+  "clean_environment_install": true,
+  "smoke_business_results_match": true,
+  "network_csvs_match": true,
+  "single_queue_csvs_match": true,
+  "pilot_csvs_match": true,
+  "source_hashes_match_all_retained_batches": true,
+  "commands": [
+    {
+      "command": "python -m pip install -e .",
+      "exit_code": 0
+    },
+    {
+      "command": "python -m pip install -r requirements.txt",
+      "exit_code": 0
+    },
+    {
+      "command": "python -m unittest discover -s tests -v",
+      "exit_code": 0
+    },
+    {
+      "command": "python experiments/run_experiments.py --config configs/smoke.json --output results/local/package_smoke",
+      "exit_code": 0
+    },
+    {
+      "command": "python experiments/analyze_results.py --input results/network --output results/local/package_network",
+      "exit_code": 0
+    },
+    {
+      "command": "python experiments/analyze_results.py --input results/singles --output results/local/package_singles",
+      "exit_code": 0
+    },
+    {
+      "command": "python experiments/analyze_results.py --input results/pilot --output results/local/package_pilot --pilot",
+      "exit_code": 0
+    }
+  ]
+}

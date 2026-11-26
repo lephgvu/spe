@@ -1,0 +1,13 @@
+{
+  "runs": 70,
+  "cases": 7,
+  "all_completed": true,
+  "seed_sets_valid": true,
+  "source_hashes_match": true,
+  "analysis_hashes_match": true,
+  "input_manifest_hashes_match": true,
+  "request_conservation": true,
+  "station_metric_bounds": true,
+  "selected_unfinished": 0,
+  "factor_csv_values_match_summary": true
+}

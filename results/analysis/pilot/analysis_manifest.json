@@ -1,0 +1,15 @@
+{
+  "python": "3.14.6",
+  "scipy": "1.18.1",
+  "matplotlib": "3.11.2",
+  "inputs": [
+    "results/pilot"
+  ],
+  "analysis_sha256": {
+    "experiments/analyze_results.py": "8126ac4fa8f4c0f052b6fe213457cd1637d70db173abbc14b1783d909c7686d5",
+    "src/spe_sim/theory.py": "33b119f2caca222a7f8e7a5cebb22c43108fe153cd14b7087c68e9a623d0e8f8"
+  },
+  "input_manifest_sha256": {
+    "results/pilot": "5ec263ff6813dcb6e92c9932baef2490656bda7029b494d2b7cc1e2f719fdac2"
+  }
+}

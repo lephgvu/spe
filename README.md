@@ -67,11 +67,11 @@ spe/
 `-- results/               # Saved run data, summaries and figures
 ```
 
-The Dev1 platform is integrated: Event, queues, scheduler, Request/Visit,
-QueueNodeLP, Simulation and failure checks. The Dev2 branch adds network routing
-and operation management, with deterministic no-feedback and feedback traces.
-Feedback rejection, operation lifecycle and delayed-ACK progress are also checked. Remaining
-empty directories use `.gitkeep`.
+The Dev1 platform and Dev2 network/operations are integrated into main.
+This branch adds the shared MetricsCollector, measurement verification and a
+JSON experiment runner with a smoke configuration. Statistical analysis and
+main experiment suites follow in separate steps.
+Remaining empty directories use `.gitkeep`.
 
 The intended code layout is `src/bkitevsim/` for the teacher framework and
 `src/spe_sim/` for the group's model. Small modules will separate data contracts,
@@ -164,7 +164,7 @@ $env:SHOW_TRACE = "0"
 python -m unittest discover -s tests -v
 ```
 
-The expected result is thirty passing tests. V01 checks queue ordering. V02
+The expected result is fifty-six passing tests. V01 checks queue ordering. V02
 checks same-time cascading events and coroutine continuations. Additional
 integration tests check tie order, invalid timestamps, missing receivers and
 events created at the simulation end time. V03 checks a station against a
@@ -458,6 +458,336 @@ The delayed-ACK test uses the DES scheduler: the sender waits from simulation
 time 1 to 3, an independent LP handles WORK at time 2 while one operation is
 still pending, and the sender resumes at time 3 with zero pending operations.
 This checks admission waiting separately from the Disk service completion wait.
+
+### Measurement: requests selected by arrival time versus completion time
+
+`src/spe_sim/metrics.py` supplies the collector used by the network and later
+single-queue experiments. Earlier test collectors were local verification helpers.
+
+```powershell
+$env:SHOW_TRACE = "1"
+python -m unittest tests.test_metrics.MetricsTests.test_cohort_differs_from_completion_window -v
+```
+
+Use [1,3) as a small measurement window and follow requests until time 5.
+Select requests by their **external arrival time** for response and loss:
+
+| Request | External arrival | Completion | Arrives in [1,3)? | Completes in [1,3)? |
+| --- | ---: | ---: | --- | --- |
+| A | 0 | 2 | No | Yes |
+| B | 1 | 3 | Yes | No |
+| C | 3 | 5 | No | No |
+
+Only B arrives during the window, so the selected set is {B} and N=1.
+Follow B after the window closes to obtain its outcome. B completes at 3,
+so its response time is 3-1=2 s. A is not selected for response/loss because
+it arrived before the window; C is not selected because time 3 is excluded.
+
+Throughput uses a different count: requests that **complete** in [1,3).
+Only A completes inside that interval, so X=1/(3-1)=0.5 requests/s.
+B's completion at exactly 3 is outside the throughput window even though B
+is selected for response/loss. The interval includes its left endpoint and
+excludes its right endpoint.
+
+The output labels `Selected requests N` and `Arrives in window?` refer to
+external requests whose arrival times are inside the measurement window.
+The collection is still named `cohort` internally; this identifier does not
+change the explicit arrival-time selection rule.
+
+```powershell
+$env:SHOW_TRACE = "0"
+python -m unittest tests.test_metrics -v
+```
+
+The five checks cover arrival-window boundaries, hand-calculated time integrals,
+empty windows, unfinished requests and integration with the no-feedback network.
+If no external request arrives in the window, R and P_drop are None. Selected
+requests still unfinished at the end of follow-up are counted separately; zero
+observed loss does not establish that those requests will eventually complete.
+
+Use concrete state descriptions for the time averages: L is the average number
+of requests in the system (waiting plus in service), Lq is the average number
+waiting, and U is the fraction of available server time used. L/Lq are computed
+from state-duration integrals, not by averaging event snapshots. This describes
+simulated requests and service positions, rather than people or host CPU usage.
+
+### Shared collector: loss, unfinished and time averages
+
+With traces enabled, the full metrics module prints the selected-request check,
+the known one-server measurements and an unfinished-request example:
+
+```powershell
+$env:SHOW_TRACE = "1"
+python -m unittest tests.test_metrics -v
+```
+
+The [0,5) one-server check feeds the same known state changes as V03 to the
+shared collector. A completes at 2, B completes at 4 after arriving at 0.5,
+and C drops at 1. There are 3 selected requests = 2 completed + 1 dropped +
+0 unfinished. Observed loss is 1/3, R=(2+3.5)/2=2.75 s and X=2/5=0.4 requests/s.
+
+The server is busy for 4 s, so U=4/(1*5)=0.8. One request waits from 0.5 to 2,
+so waiting request-time is 1*1.5=1.5 request-seconds and Lq=1.5/5=0.3.
+Each state is weighted by how long it lasts. The collector integrates its saved
+old state up to the callback time, then stores the new state reported by the
+station. It includes the final idle interval [4,5) in the window duration.
+
+In the unfinished example, one selected request has no terminal outcome by the
+follow-up end: completed=0, dropped=0, unfinished=1. R is None because no selected
+request completed. Observed loss is 0, but the request has not been shown to
+succeed. An empty selected set instead has N=0 and P_drop=None because its loss
+denominator is zero. Both conditions need explicit counts when reporting results.
+
+### Running a smoke experiment from JSON
+
+```powershell
+python experiments/run_experiments.py --config configs/smoke.json --output results/local/smoke_01
+```
+
+The expected console line is `SMOKE 0 COMPLETED`: configuration ID, replication
+index (starting at zero), then run status. The runner writes:
+
+- `manifest.json`: effective configurations, Python version, random-stream rule
+  and SHA-256 hashes of the simulation source and runner.
+- `runs.jsonl`: one JSON record per replication, including seed, status,
+  whole-run counts and measurements for the selected window.
+
+Smoke uses alpha=40, p=0.3, seed=261 and one replication. `t0=1` and `t1=9`
+select external arrivals in [1,9); `tend=10` allows follow-up while the source
+continues. Service means/resources match the design. This is a short pipeline
+check with random arrivals, services and routing, not a steady-state estimate.
+See [workload definitions](workloads/README.md).
+
+`whole_run` counts requests over the entire run. `metrics` uses the measurement
+window and selected-request rules already verified; do not substitute whole-run
+ratios for these measurements. Run status COMPLETED does not imply that every
+request has a terminal outcome: always inspect unfinished counts.
+
+Inspect selected measurements in PowerShell:
+
+```powershell
+$run = Get-Content results/local/smoke_01/runs.jsonl | ConvertFrom-Json
+$run.metrics | Select-Object N, completed, dropped, unfinished, R, P_drop, U_max, X
+```
+
+The output directory must not already contain `runs.jsonl`. For a second run,
+choose `results/local/smoke_02` instead of deleting or overwriting evidence.
+Personal outputs under `results/local/` are ignored by Git. Repeating a seed
+reproduces business results with the same source/config/runtime; wall_time is
+execution time and need not match.
+
+The runner also supports the shared SingleQueue driver. Its six configurations
+have a short execution check; analytical validation and long experiments will
+be introduced next. No simulation entry point needs API keys or external services.
+
+### Single-queue analytical validation: start with M/M/1
+
+M/M/1 has Poisson arrivals, exponential service, one server and unlimited waiting
+capacity, with FCFS non-preemptive service. For a steady-state reference require
+lambda < mu. The mean service duration is 1/mu, not the mean response duration.
+
+At lambda=5 requests/s and mean service=0.1 s, mu=10 requests/s:
+
+- R=1/(mu-lambda)=0.2 s (waiting plus service).
+- W=R-1/mu=0.1 s (waiting only).
+- U=lambda/mu=0.5; X=lambda=5 requests/s; L=lambda*R=1; Lq=lambda*W=0.5.
+- There is no capacity rejection in this unlimited-buffer model.
+
+Reference: [Bertsekas and Gallager, Data Networks, Chapter 3](https://web.mit.edu/dimitrib/www/Queueing_Data_Nets.pdf), section on M/M/1.
+The code uses R for total response and W for queue waiting; some books use
+different symbols, so follow the definition rather than the letter alone.
+
+```powershell
+$env:SHOW_TRACE = "1"
+python -m unittest tests.test_theory.TheoryTests.test_mm1_known_values -v
+python experiments/run_experiments.py --config configs/mm1_check.json --output results/local/mm1_01
+```
+
+`B: null` represents unlimited capacity. In single-queue configs, `alpha` is
+lambda. The run measures [100,1100) and follows requests until 1200, seed 261.
+One run is an initial comparison; random estimates need not equal theory exactly.
+Later validation uses independent replications and confidence intervals.
+
+```powershell
+$mm1Run = Get-Content results/local/mm1_01/runs.jsonl | ConvertFrom-Json
+$mm1Run.metrics | Select-Object N, completed, dropped, unfinished, R, U_max, X
+```
+
+`src/spe_sim/theory.py` also supplies finite-capacity birth-death, Erlang-C,
+Erlang-B and infinite-server references for the other single-queue models.
+Seven small known-answer tests check all six model types and the M/M/1 stability
+boundary. These single-queue references are not applied independently to the
+internal arrival streams of the feedback network.
+
+### Ten independent replications and a confidence interval for the mean
+
+Analysis uses SciPy and Matplotlib from requirements.txt:
+
+```powershell
+python -m pip install -r requirements.txt
+python experiments/run_experiments.py --config configs/mm1_replications.json --output results/local/mm1_replications_01
+python experiments/analyze_results.py --input results/local/mm1_replications_01 --output results/local/mm1_analysis_01
+```
+
+The configuration keeps the M/M/1 workload and measurement window fixed and
+starts ten new model instances with seeds 261..270. Each replication produces
+one R estimate. The analysis averages those ten estimates with equal weight
+and constructs a Student-t interval: mean +/- t(0.975,n-1)*s/sqrt(n), where s
+is the sample standard deviation between replication estimates. For ten valid
+estimates, n=10 and degrees of freedom=9. Requests within one run are not treated
+as independent replications. The approximation relies on independent run
+estimates whose mean is adequately described by this interval method; it does
+not remove initialization bias or replace checks of the measurement design.
+Reference: [NIST confidence limits for the mean](https://www.itl.nist.gov/div898/handbook/eda/section3/eda352.htm).
+
+```powershell
+Import-Csv results/local/mm1_analysis_01/summary.csv | Where-Object metric -eq 'R' | Format-List
+```
+
+`replications_used` reports the valid sample count, `mean` the mean run estimate,
+`CI_low/CI_high` the 95% interval limits and `theory` the analytical reference.
+`theory_inside_CI` is a comparison, not a pass/fail correctness proof. The interval
+estimates uncertainty of the mean; it does not contain 95% of request response
+times. Missing metric values reduce the sample count. With fewer than two valid
+values, no CI is reported. Zero observed variation can yield a zero-width CI.
+
+The analyzer writes summary.csv, stations.csv, counts.csv and analysis_manifest.json.
+It rejects failed/incomplete replication sets, duplicate/unexpected seeds and
+mixed simulation source versions. The analysis manifest records analysis-source
+hashes, input manifest hashes and analysis library versions. Only the specified
+input batch is analyzed; the earlier one-run check is not added as an eleventh
+replication. No network factor plots are generated from a single-queue batch.
+
+### Full six-model single-queue validation
+
+`configs/single_validation.json` contains 12 cases: two arrival rates for each
+of six models, ten independent replications per case (120 runs total).
+All use mean service=0.1 s per server (mu=10/s), window [100,1100), follow-up
+until 1200, and seeds 261..270. K is total capacity and is represented by B.
+
+| Model | c | B | Maximum waiting jobs | lambda (requests/s) |
+| --- | ---: | ---: | --- | --- |
+| M/M/1 | 1 | unlimited | unlimited | 5, 8 |
+| M/M/1/K | 1 | 5 | 4 | 5, 12 |
+| M/M/infinity | unlimited | unlimited | 0 | 5, 20 |
+| M/M/n/n | 3 | 3 | 0 | 15, 36 |
+| M/M/c | 3 | unlimited | unlimited | 15, 24 |
+| M/M/c/K | 3 | 8 | 5 | 15, 36 |
+
+JSON null denotes unlimited capacity or server count. Infinite-server service
+starts immediately, so R=1/mu and Lq=0; normalized utilization is not defined and
+is left blank in the analysis. M/M/n/n also has no waiting, but finite server
+capacity causes rejection when all servers are busy. For infinite waiting space
+with finite c, use lambda<c*mu for a steady-state comparison. Finite-capacity
+models can reject offered load above c*mu rather than grow without bound.
+
+Run and analyze only the new full suite:
+
+```powershell
+python experiments/run_experiments.py --config configs/single_validation.json --output results/singles
+python experiments/analyze_results.py --input results/singles --output results/analysis/singles
+```
+
+Do not combine the earlier M/M/1 prototype batches with this suite: the M/M/1
+lambda=5 case repeats the same seed/settings as the teaching batch. Including
+both would not provide additional independent replications.
+
+Inspect response comparisons and request counts:
+
+```powershell
+Import-Csv results/analysis/singles/summary.csv | Where-Object metric -eq 'R' | Format-Table config, mean, CI_low, CI_high, theory, relative_error_percent
+Import-Csv results/analysis/singles/counts.csv | Format-Table config, N_sum, completed_sum, dropped_sum, unfinished_sum
+```
+
+Each mean/CI uses the ten replications of that case, not the number of requests.
+Record relative errors and theory/CI comparisons for all applicable metrics.
+An interval containing theory is supporting evidence, not a complete correctness
+proof. Preserve any discrepancy and examine its magnitude, sampling uncertainty
+and relevant verification checks. Outputs under results/singles and
+results/analysis/singles are intended as reviewable validation evidence, unlike
+personal outputs under results/local. Add these files only after reviewing them.
+The configuration and reference code reuse the same QueueNodeLP; there are not
+six separately implemented simulators. The completed batch and retained
+throughput discrepancy are described in [single-queue validation results](docs/single_queue_validation.md).
+
+### Network pilot: inspect startup before the factor studies
+
+The network starts empty. A pilot records utilization and waiting counts from
+time zero, including the initialization period excluded from the main window.
+`configs/pilot.json` uses BASE (alpha=40,p=0.3), A80 (alpha=80,p=0.3) and P07
+(alpha=40,p=0.7), three replications each, seeds 9001..9003. Resources remain at
+the design settings. Measurement uses [100,1100), with simulation until 1200.
+
+```powershell
+python experiments/run_experiments.py --config configs/pilot.json --output results/pilot
+python experiments/analyze_results.py --input results/pilot --output results/analysis/pilot --pilot
+Invoke-Item results/analysis/pilot/pilot.png
+```
+
+The figure has three rows (BASE/A80/P07) and two columns: station utilization
+and mean waiting count Lq. The x-axis is simulation time. Each point first
+integrates state over a 10-second bin, then averages that bin across the three
+replications. The dashed line marks t0=100. Busy counts are normalized by the
+station's finite server count when plotted as utilization.
+
+Inspect the startup region and the behavior after 100. A persistent startup
+trend beyond the chosen boundary calls for reassessing the measurement plan.
+This is a visual diagnostic with three seeds and 10-second resolution, not
+proof of an optimal warm-up or validation against a real server. A flat line
+near full utilization at high load can coexist with substantial request loss;
+read the pilot's response/loss/counts as well as its trajectories.
+
+The analyzer also writes pilot_summary.csv and pilot_trajectory.csv. Pilot data
+are kept separate and are not pooled into the main-study mean or confidence
+intervals. The two pilot tests verify known time-bin integrals, inclusion of
+startup bins, final idle time and faithful CSV/figure export. The completed pilot
+is discussed in [network pilot observations](docs/network_pilot.md).
+
+### Main network factor studies: alpha and p
+
+`configs/network_study.json` contains seven distinct cases. Resources, service
+means and measurement windows are fixed. Each case uses ten new model instances
+with seeds 261..270, window [100,1100), follow-up until 1200 and a continuing source.
+
+| Study | Cases | Vary | Hold fixed |
+| --- | --- | --- | --- |
+| Arrival rate | A20, BASE, A60, A80 | alpha=20,40,60,80 requests/s | p=0.3 and resources |
+| Feedback | P00, BASE, P05, P07 | p=0,0.3,0.5,0.7 | alpha=40 requests/s and resources |
+
+BASE (alpha=40,p=0.3) is shared by both studies. There are 4+4-1=7 distinct
+configurations, so 7*10=70 runs, not 80. The two factors are varied separately;
+this is not a full alpha-by-p factorial grid. p is the probability of visiting
+Disk after each CPU service completion; Disk always returns to CPU.
+
+```powershell
+python experiments/run_experiments.py --config configs/network_study.json --output results/network
+python experiments/analyze_results.py --input results/network --output results/analysis/network
+Invoke-Item results/analysis/network/alpha.png
+Invoke-Item results/analysis/network/p.png
+```
+
+Each figure has three panels: mean completed response R in seconds, request
+loss in percent and maximum station utilization in percent. Each point is the
+mean of ten run estimates; error bars are 95% CIs across those replications.
+The alpha points are 20/40/60/80; p points are 0/0.3/0.5/0.7, plotted at their
+actual numeric positions. Connecting lines help read the sampled levels; they
+are not extra measurements or fitted performance models.
+
+The analyzer selects points sharing BASE's controlled parameters and measurement
+window. Summary/stations/counts CSVs provide throughput X, individual station
+utilization, waiting counts and terminal outcomes to interpret the plots.
+Read R alongside loss and unfinished counts: it covers selected completed
+requests, not the rejected ones. No independent single-queue reference is assigned
+to CPU/Disk arrivals inside the feedback network.
+
+```powershell
+Import-Csv results/analysis/network/summary.csv | Where-Object metric -eq 'R' | Format-Table config, mean, CI_low, CI_high
+Import-Csv results/analysis/network/counts.csv | Format-Table config, N_sum, completed_sum, dropped_sum, unfinished_sum
+```
+
+Use only the main batch above for these network means/CIs; pilot and personal
+smoke outputs remain separate. Reruns need a new raw output directory because
+existing runs.jsonl files are protected from overwrite.
 
 ## 7. Experiments and results
 

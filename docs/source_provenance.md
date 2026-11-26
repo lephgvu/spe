@@ -137,3 +137,77 @@ the handoff's three-LP delayed admission test and prints actual send/work/resume
 observations. These are integration verification additions; they do not change
 or replace Dev2's operation implementation. Same-time handler-order tests use
 explicit unit-test injection; the delayed admission test runs the DES scheduler.
+
+## Shared measurement collector
+
+`src/spe_sim/metrics.py` is imported from the YY-A handoff collector, with added
+method/class documentation and unchanged calculation logic. `tests/test_metrics.py`
+adapts its hand-calculation, boundary, empty/unfinished checks from the handoff's
+`test_final_integration.py`. The arrival-window selection test now feeds callbacks chronologically
+and displays membership and completion-window inclusion separately. A new
+integration check connects the shared collector to the existing p=0 network
+trace. No stochastic experiment results are introduced by this checkpoint.
+
+The metrics test output now uses explicit arrival-window wording instead of
+cohort labels. Additional output displays actual collector areas, outcome
+counts and an unfinished-request example, with assertions against the known
+one-server trace. These changes affect verification output/documentation only;
+the shared collector calculation code is unchanged.
+
+## JSON runner and smoke configuration
+
+`experiments/run_experiments.py`, `src/spe_sim/single_queue.py` and
+`configs/smoke.json` are adapted from the YY-A handoff's run.py, single_queue.py
+and smoke configuration. Imports follow the src package layout. Source hashes
+now include the src framework/model packages and the relocated runner, using
+repository-relative keys. JSON configuration reading accepts a UTF-8 BOM for
+PowerShell-created files. The runner's measurement/replication logic is retained.
+New runner checks cover invalid inputs, duplicate suite IDs, same-seed business
+repeatability, CLI manifest/output protection and short execution of the six
+single-queue configurations. Those short runs are not analytical validation.
+
+## Single-queue analytical references
+
+`src/spe_sim/theory.py` retains the YY-A handoff's reference formulas.
+`configs/mm1_check.json` selects the handoff's lambda=5, mu=10 M/M/1 case
+for one initial run. `tests/test_theory.py` checks hand-solvable analytical
+examples for all six model types and unstable M/M/1 input. M/M/1 teaching
+formulas are cross-checked with Bertsekas and Gallager, Data Networks, Chapter 3
+(https://web.mit.edu/dimitrib/www/Queueing_Data_Nets.pdf). A single simulated run
+is not reported as conclusive statistical validation.
+
+## Replication analysis
+
+`experiments/analyze_results.py` adapts analyze.py from the YY-A handoff,
+including its controlled-factor selection guard. Imports follow the src layout;
+a new analysis_manifest.json records analysis source/input hashes and library
+versions. Mean/Student-t CI formulas and saved-run validation logic are retained.
+Seven analysis checks cover a known-answer Student-t interval, missing/single
+samples, zero observed variation, incomplete/duplicate/failed runs, mixed source
+versions and factor controls. The statistical method is referenced to NIST's
+confidence limits for the mean (linked in README). The new M/M/1 configuration
+uses ten replications; no prior one-run record is pooled into that batch.
+
+## Six-model validation suite
+
+`configs/single_validation.json` is copied unchanged from the YY-A handoff.
+Its 12 cases specify two arrival rates per model and ten replications per case.
+This checkpoint adds configuration and workload documentation only; simulation,
+reference and analysis code are unchanged. The full suite is run afresh in the
+current repository. Earlier teaching outputs are not pooled into its samples.
+
+## Network pilot configuration and trajectory checks
+
+`configs/pilot.json` is copied unchanged from the YY-A handoff. Two new checks
+verify the existing collector's bin integrals and the analyzer's pilot export
+against a hand-specified state trace, without changing production code. Bins
+before t0 are retained for startup inspection. Pilot evidence is separate from
+single-queue validation and from the main network factor-study data.
+
+## Main network factor-study configuration
+
+`configs/network_study.json` is copied unchanged from the YY-A handoff. It
+specifies seven configurations and ten replications per case, with one shared
+BASE case for both factor studies. Configuration checks confirm that only the
+intended factor changes, resources/windows remain fixed and each plotted study
+contains four distinct numeric levels. Simulation and analysis code are unchanged.

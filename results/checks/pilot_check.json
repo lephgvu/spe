@@ -1,0 +1,12 @@
+{
+  "runs": 9,
+  "cases": 3,
+  "all_completed": true,
+  "seed_sets_valid": true,
+  "simulation_source_hashes_match": true,
+  "analysis_source_and_input_hashes_match": true,
+  "request_conservation": true,
+  "selected_unfinished": 0,
+  "trajectory_rows_checked": 1080,
+  "trajectory_and_summary_csv_match_raw_metrics": true
+}

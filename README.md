@@ -164,7 +164,7 @@ $env:SHOW_TRACE = "0"
 python -m unittest discover -s tests -v
 ```
 
-The expected result is forty passing tests. V01 checks queue ordering. V02
+The expected result is forty-seven passing tests. V01 checks queue ordering. V02
 checks same-time cascading events and coroutine continuations. Additional
 integration tests check tie order, invalid timestamps, missing receivers and
 events created at the simulation end time. V03 checks a station against a
@@ -579,6 +579,45 @@ execution time and need not match.
 The runner also supports the shared SingleQueue driver. Its six configurations
 have a short execution check; analytical validation and long experiments will
 be introduced next. No simulation entry point needs API keys or external services.
+
+### Single-queue analytical validation: start with M/M/1
+
+M/M/1 has Poisson arrivals, exponential service, one server and unlimited waiting
+capacity, with FCFS non-preemptive service. For a steady-state reference require
+lambda < mu. The mean service duration is 1/mu, not the mean response duration.
+
+At lambda=5 requests/s and mean service=0.1 s, mu=10 requests/s:
+
+- R=1/(mu-lambda)=0.2 s (waiting plus service).
+- W=R-1/mu=0.1 s (waiting only).
+- U=lambda/mu=0.5; X=lambda=5 requests/s; L=lambda*R=1; Lq=lambda*W=0.5.
+- There is no capacity rejection in this unlimited-buffer model.
+
+Reference: [Bertsekas and Gallager, Data Networks, Chapter 3](https://web.mit.edu/dimitrib/www/Queueing_Data_Nets.pdf), section on M/M/1.
+The code uses R for total response and W for queue waiting; some books use
+different symbols, so follow the definition rather than the letter alone.
+
+```powershell
+$env:SHOW_TRACE = "1"
+python -m unittest tests.test_theory.TheoryTests.test_mm1_known_values -v
+python experiments/run_experiments.py --config configs/mm1_check.json --output results/local/mm1_01
+```
+
+`B: null` represents unlimited capacity. In single-queue configs, `alpha` is
+lambda. The run measures [100,1100) and follows requests until 1200, seed 261.
+One run is an initial comparison; random estimates need not equal theory exactly.
+Later validation uses independent replications and confidence intervals.
+
+```powershell
+$mm1Run = Get-Content results/local/mm1_01/runs.jsonl | ConvertFrom-Json
+$mm1Run.metrics | Select-Object N, completed, dropped, unfinished, R, U_max, X
+```
+
+`src/spe_sim/theory.py` also supplies finite-capacity birth-death, Erlang-C,
+Erlang-B and infinite-server references for the other single-queue models.
+Seven small known-answer tests check all six model types and the M/M/1 stability
+boundary. These single-queue references are not applied independently to the
+internal arrival streams of the feedback network.
 
 ## 7. Experiments and results
 

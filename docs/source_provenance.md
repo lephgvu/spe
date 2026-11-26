@@ -165,3 +165,13 @@ PowerShell-created files. The runner's measurement/replication logic is retained
 New runner checks cover invalid inputs, duplicate suite IDs, same-seed business
 repeatability, CLI manifest/output protection and short execution of the six
 single-queue configurations. Those short runs are not analytical validation.
+
+## Single-queue analytical references
+
+`src/spe_sim/theory.py` retains the YY-A handoff's reference formulas.
+`configs/mm1_check.json` selects the handoff's lambda=5, mu=10 M/M/1 case
+for one initial run. `tests/test_theory.py` checks hand-solvable analytical
+examples for all six model types and unstable M/M/1 input. M/M/1 teaching
+formulas are cross-checked with Bertsekas and Gallager, Data Networks, Chapter 3
+(https://web.mit.edu/dimitrib/www/Queueing_Data_Nets.pdf). A single simulated run
+is not reported as conclusive statistical validation.

@@ -68,9 +68,9 @@ spe/
 ```
 
 The Dev1 platform and Dev2 network/operations are integrated into main.
-This branch adds the shared MetricsCollector and known-answer measurement tests,
-including a callback integration check with the no-feedback network. Experiment
-runners, configurations and statistical analysis follow in separate steps.
+This branch adds the shared MetricsCollector, measurement verification and a
+JSON experiment runner with a smoke configuration. Statistical analysis and
+main experiment suites follow in separate steps.
 Remaining empty directories use `.gitkeep`.
 
 The intended code layout is `src/bkitevsim/` for the teacher framework and
@@ -164,7 +164,7 @@ $env:SHOW_TRACE = "0"
 python -m unittest discover -s tests -v
 ```
 
-The expected result is thirty-five passing tests. V01 checks queue ordering. V02
+The expected result is forty passing tests. V01 checks queue ordering. V02
 checks same-time cascading events and coroutine continuations. Additional
 integration tests check tie order, invalid timestamps, missing receivers and
 events created at the simulation end time. V03 checks a station against a
@@ -537,6 +537,48 @@ follow-up end: completed=0, dropped=0, unfinished=1. R is None because no select
 request completed. Observed loss is 0, but the request has not been shown to
 succeed. An empty selected set instead has N=0 and P_drop=None because its loss
 denominator is zero. Both conditions need explicit counts when reporting results.
+
+### Running a smoke experiment from JSON
+
+```powershell
+python experiments/run_experiments.py --config configs/smoke.json --output results/local/smoke_01
+```
+
+The expected console line is `SMOKE 0 COMPLETED`: configuration ID, replication
+index (starting at zero), then run status. The runner writes:
+
+- `manifest.json`: effective configurations, Python version, random-stream rule
+  and SHA-256 hashes of the simulation source and runner.
+- `runs.jsonl`: one JSON record per replication, including seed, status,
+  whole-run counts and measurements for the selected window.
+
+Smoke uses alpha=40, p=0.3, seed=261 and one replication. `t0=1` and `t1=9`
+select external arrivals in [1,9); `tend=10` allows follow-up while the source
+continues. Service means/resources match the design. This is a short pipeline
+check with random arrivals, services and routing, not a steady-state estimate.
+See [workload definitions](workloads/README.md).
+
+`whole_run` counts requests over the entire run. `metrics` uses the measurement
+window and selected-request rules already verified; do not substitute whole-run
+ratios for these measurements. Run status COMPLETED does not imply that every
+request has a terminal outcome: always inspect unfinished counts.
+
+Inspect selected measurements in PowerShell:
+
+```powershell
+$run = Get-Content results/local/smoke_01/runs.jsonl | ConvertFrom-Json
+$run.metrics | Select-Object N, completed, dropped, unfinished, R, P_drop, U_max, X
+```
+
+The output directory must not already contain `runs.jsonl`. For a second run,
+choose `results/local/smoke_02` instead of deleting or overwriting evidence.
+Personal outputs under `results/local/` are ignored by Git. Repeating a seed
+reproduces business results with the same source/config/runtime; wall_time is
+execution time and need not match.
+
+The runner also supports the shared SingleQueue driver. Its six configurations
+have a short execution check; analytical validation and long experiments will
+be introduced next. No simulation entry point needs API keys or external services.
 
 ## 7. Experiments and results
 

@@ -1,0 +1,22 @@
+# Workload definitions
+
+The network source samples exponential interarrival times at rate alpha,
+producing a Poisson external arrival process. Each station samples independent
+exponential service durations using its configured mean. After CPU service, a
+routing draw sends the request to Disk with probability p or Sink otherwise.
+Disk always returns the request to CPU. The model samples these values while
+running; no separate workload file or external traffic generator is required.
+
+The smoke configuration uses alpha=40 requests/s and p=0.3. Ingress/CPU/Disk
+service means are 0.005/0.020/0.030 s per visit, with c=1/2/1 and B=20/40/20.
+These are simulated service resources and assumed workload parameters, not
+measured characteristics of the computer running Python.
+
+Seed 261 initializes separate arrival, routing and service random streams.
+It makes the run repeatable; it does not make the workload deterministic in
+the same sense as the scripted arrivals and fixed service times in trace tests.
+The number of arrivals over 10 s is random, not fixed to alpha*10.
+
+The smoke run uses [1,9) for measurement and runs to time 10 while keeping the
+source active. This short run checks the pipeline. It is not evidence that
+one second of warm-up is adequate for the main performance study.

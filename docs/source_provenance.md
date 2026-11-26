@@ -153,3 +153,15 @@ cohort labels. Additional output displays actual collector areas, outcome
 counts and an unfinished-request example, with assertions against the known
 one-server trace. These changes affect verification output/documentation only;
 the shared collector calculation code is unchanged.
+
+## JSON runner and smoke configuration
+
+`experiments/run_experiments.py`, `src/spe_sim/single_queue.py` and
+`configs/smoke.json` are adapted from the YY-A handoff's run.py, single_queue.py
+and smoke configuration. Imports follow the src package layout. Source hashes
+now include the src framework/model packages and the relocated runner, using
+repository-relative keys. JSON configuration reading accepts a UTF-8 BOM for
+PowerShell-created files. The runner's measurement/replication logic is retained.
+New runner checks cover invalid inputs, duplicate suite IDs, same-seed business
+repeatability, CLI manifest/output protection and short execution of the six
+single-queue configurations. Those short runs are not analytical validation.

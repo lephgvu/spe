@@ -1,0 +1,28 @@
+{
+  "kind": "network",
+  "alpha": 40,
+  "p": 0.3,
+  "t0": 1,
+  "t1": 9,
+  "tend": 10,
+  "base_seed": 261,
+  "replications": 1,
+  "resources": {
+    "Ingress": {
+      "c": 1,
+      "B": 20,
+      "mean_service_s": 0.005
+    },
+    "CPU": {
+      "c": 2,
+      "B": 40,
+      "mean_service_s": 0.02
+    },
+    "Disk": {
+      "c": 1,
+      "B": 20,
+      "mean_service_s": 0.03
+    }
+  },
+  "id": "SMOKE"
+}

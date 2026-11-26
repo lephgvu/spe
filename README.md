@@ -743,6 +743,52 @@ intervals. The two pilot tests verify known time-bin integrals, inclusion of
 startup bins, final idle time and faithful CSV/figure export. The completed pilot
 is discussed in [network pilot observations](docs/network_pilot.md).
 
+### Main network factor studies: alpha and p
+
+`configs/network_study.json` contains seven distinct cases. Resources, service
+means and measurement windows are fixed. Each case uses ten new model instances
+with seeds 261..270, window [100,1100), follow-up until 1200 and a continuing source.
+
+| Study | Cases | Vary | Hold fixed |
+| --- | --- | --- | --- |
+| Arrival rate | A20, BASE, A60, A80 | alpha=20,40,60,80 requests/s | p=0.3 and resources |
+| Feedback | P00, BASE, P05, P07 | p=0,0.3,0.5,0.7 | alpha=40 requests/s and resources |
+
+BASE (alpha=40,p=0.3) is shared by both studies. There are 4+4-1=7 distinct
+configurations, so 7*10=70 runs, not 80. The two factors are varied separately;
+this is not a full alpha-by-p factorial grid. p is the probability of visiting
+Disk after each CPU service completion; Disk always returns to CPU.
+
+```powershell
+python experiments/run_experiments.py --config configs/network_study.json --output results/network
+python experiments/analyze_results.py --input results/network --output results/analysis/network
+Invoke-Item results/analysis/network/alpha.png
+Invoke-Item results/analysis/network/p.png
+```
+
+Each figure has three panels: mean completed response R in seconds, request
+loss in percent and maximum station utilization in percent. Each point is the
+mean of ten run estimates; error bars are 95% CIs across those replications.
+The alpha points are 20/40/60/80; p points are 0/0.3/0.5/0.7, plotted at their
+actual numeric positions. Connecting lines help read the sampled levels; they
+are not extra measurements or fitted performance models.
+
+The analyzer selects points sharing BASE's controlled parameters and measurement
+window. Summary/stations/counts CSVs provide throughput X, individual station
+utilization, waiting counts and terminal outcomes to interpret the plots.
+Read R alongside loss and unfinished counts: it covers selected completed
+requests, not the rejected ones. No independent single-queue reference is assigned
+to CPU/Disk arrivals inside the feedback network.
+
+```powershell
+Import-Csv results/analysis/network/summary.csv | Where-Object metric -eq 'R' | Format-Table config, mean, CI_low, CI_high
+Import-Csv results/analysis/network/counts.csv | Format-Table config, N_sum, completed_sum, dropped_sum, unfinished_sum
+```
+
+Use only the main batch above for these network means/CIs; pilot and personal
+smoke outputs remain separate. Reruns need a new raw output directory because
+existing runs.jsonl files are protected from overwrite.
+
 ## 7. Experiments and results
 
 The planned network studies vary one factor at a time:

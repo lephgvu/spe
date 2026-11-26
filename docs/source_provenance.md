@@ -203,3 +203,11 @@ verify the existing collector's bin integrals and the analyzer's pilot export
 against a hand-specified state trace, without changing production code. Bins
 before t0 are retained for startup inspection. Pilot evidence is separate from
 single-queue validation and from the main network factor-study data.
+
+## Main network factor-study configuration
+
+`configs/network_study.json` is copied unchanged from the YY-A handoff. It
+specifies seven configurations and ten replications per case, with one shared
+BASE case for both factor studies. Configuration checks confirm that only the
+intended factor changes, resources/windows remain fixed and each plotted study
+contains four distinct numeric levels. Simulation and analysis code are unchanged.

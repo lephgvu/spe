@@ -39,3 +39,11 @@ rate A80 and high feedback P07 using three separate seeds 9001..9003 per case.
 Time-bin trajectories begin at zero even though the measurement window begins
 at 100. They are initialization diagnostics and do not contribute replications
 to the main factor studies.
+
+## Main network factor studies
+
+The main workload changes alpha at fixed p=0.3, or p at fixed alpha=40.
+Ingress/CPU/Disk keep c=1/2/1, B=20/40/20 and mean service per visit
+0.005/0.020/0.030 s. BASE is shared by both studies. Each CPU completion makes
+a fresh routing decision; feedback does not create a new external request.
+Seven distinct configurations with ten replications each produce 70 main runs.

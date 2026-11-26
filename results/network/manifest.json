@@ -1,0 +1,225 @@
+{
+  "python": "3.14.6",
+  "configs": [
+    {
+      "kind": "network",
+      "alpha": 20,
+      "p": 0.3,
+      "t0": 100,
+      "t1": 1100,
+      "tend": 1200,
+      "base_seed": 261,
+      "replications": 10,
+      "resources": {
+        "Ingress": {
+          "c": 1,
+          "B": 20,
+          "mean_service_s": 0.005
+        },
+        "CPU": {
+          "c": 2,
+          "B": 40,
+          "mean_service_s": 0.02
+        },
+        "Disk": {
+          "c": 1,
+          "B": 20,
+          "mean_service_s": 0.03
+        }
+      },
+      "id": "A20"
+    },
+    {
+      "kind": "network",
+      "alpha": 40,
+      "p": 0.3,
+      "t0": 100,
+      "t1": 1100,
+      "tend": 1200,
+      "base_seed": 261,
+      "replications": 10,
+      "resources": {
+        "Ingress": {
+          "c": 1,
+          "B": 20,
+          "mean_service_s": 0.005
+        },
+        "CPU": {
+          "c": 2,
+          "B": 40,
+          "mean_service_s": 0.02
+        },
+        "Disk": {
+          "c": 1,
+          "B": 20,
+          "mean_service_s": 0.03
+        }
+      },
+      "id": "BASE"
+    },
+    {
+      "kind": "network",
+      "alpha": 60,
+      "p": 0.3,
+      "t0": 100,
+      "t1": 1100,
+      "tend": 1200,
+      "base_seed": 261,
+      "replications": 10,
+      "resources": {
+        "Ingress": {
+          "c": 1,
+          "B": 20,
+          "mean_service_s": 0.005
+        },
+        "CPU": {
+          "c": 2,
+          "B": 40,
+          "mean_service_s": 0.02
+        },
+        "Disk": {
+          "c": 1,
+          "B": 20,
+          "mean_service_s": 0.03
+        }
+      },
+      "id": "A60"
+    },
+    {
+      "kind": "network",
+      "alpha": 80,
+      "p": 0.3,
+      "t0": 100,
+      "t1": 1100,
+      "tend": 1200,
+      "base_seed": 261,
+      "replications": 10,
+      "resources": {
+        "Ingress": {
+          "c": 1,
+          "B": 20,
+          "mean_service_s": 0.005
+        },
+        "CPU": {
+          "c": 2,
+          "B": 40,
+          "mean_service_s": 0.02
+        },
+        "Disk": {
+          "c": 1,
+          "B": 20,
+          "mean_service_s": 0.03
+        }
+      },
+      "id": "A80"
+    },
+    {
+      "kind": "network",
+      "alpha": 40,
+      "p": 0,
+      "t0": 100,
+      "t1": 1100,
+      "tend": 1200,
+      "base_seed": 261,
+      "replications": 10,
+      "resources": {
+        "Ingress": {
+          "c": 1,
+          "B": 20,
+          "mean_service_s": 0.005
+        },
+        "CPU": {
+          "c": 2,
+          "B": 40,
+          "mean_service_s": 0.02
+        },
+        "Disk": {
+          "c": 1,
+          "B": 20,
+          "mean_service_s": 0.03
+        }
+      },
+      "id": "P00"
+    },
+    {
+      "kind": "network",
+      "alpha": 40,
+      "p": 0.5,
+      "t0": 100,
+      "t1": 1100,
+      "tend": 1200,
+      "base_seed": 261,
+      "replications": 10,
+      "resources": {
+        "Ingress": {
+          "c": 1,
+          "B": 20,
+          "mean_service_s": 0.005
+        },
+        "CPU": {
+          "c": 2,
+          "B": 40,
+          "mean_service_s": 0.02
+        },
+        "Disk": {
+          "c": 1,
+          "B": 20,
+          "mean_service_s": 0.03
+        }
+      },
+      "id": "P05"
+    },
+    {
+      "kind": "network",
+      "alpha": 40,
+      "p": 0.7,
+      "t0": 100,
+      "t1": 1100,
+      "tend": 1200,
+      "base_seed": 261,
+      "replications": 10,
+      "resources": {
+        "Ingress": {
+          "c": 1,
+          "B": 20,
+          "mean_service_s": 0.005
+        },
+        "CPU": {
+          "c": 2,
+          "B": 40,
+          "mean_service_s": 0.02
+        },
+        "Disk": {
+          "c": 1,
+          "B": 20,
+          "mean_service_s": 0.03
+        }
+      },
+      "id": "P07"
+    }
+  ],
+  "source_sha256": {
+    "experiments/run_experiments.py": "62ae2a9ba2af530d41807392edc48f457a3414b82fd11b5ac723c685537adeef",
+    "src/bkitevsim/__init__.py": "38ded237aa6ab801f7bd81e6ab8180d96a704e6e05e78c100b9699db7fdc5126",
+    "src/bkitevsim/core/__init__.py": "5a8a4b8f8b75a64a0857a89f05a90545ea5e5bdcf3d7bd5a8ec363244e41cc3a",
+    "src/bkitevsim/core/event.py": "04da438d8d28d6fe69182d9cf19fc607bdf70b6d0f74e8e974a614c9ea50deae",
+    "src/bkitevsim/core/logical_coProcess.py": "80347ccb0dcf901c78a08ab20c83244cb0f54f26c4f7cbce097576ff4d991a19",
+    "src/bkitevsim/core/logical_process.py": "fba00a9eb3442794c23943aedb9863e269c157845a80ed5c6a7838ff8781eb58",
+    "src/bkitevsim/core/simulation.py": "ef00050e288d85f498b4ca732d235de5b0ef58bd7b8856803ddd0d33abaffd3c",
+    "src/bkitevsim/dispatchers/__init__.py": "7293c3bb5c95701530bec9f045614cbbbe47605ff1338db24ae222c5c7c89dba",
+    "src/bkitevsim/dispatchers/sequential_eventdispatcher.py": "d207869d83665f94f40008b27f1a3d8ecb179d675a642442b376322e0fc3d744",
+    "src/bkitevsim/queues/__init__.py": "eee282926525066f3a0c8f4171d1a5d62c4dc76821d7a48b66ac4d0133c575f4",
+    "src/bkitevsim/queues/ladder_queue.py": "6a1224fee6c27d7211f8d6bdbf1aafebc512961608112db358ad960b8238ef75",
+    "src/bkitevsim/queues/priority_queue.py": "eca3cb62c1975e34d51000375e2078b00c5cb806528fcb04ab0b4d317298a1a9",
+    "src/spe_sim/__init__.py": "6e8a0a42fc7cc7b453f7e27bd5a14d5e235c5683ccafeb38a432d9c22cbee18e",
+    "src/spe_sim/contracts.py": "e055a96319ed39dcfa14cd2f45705a7be13b4f14511498863bbc43e564ff4a2c",
+    "src/spe_sim/metrics.py": "96510696c740159f1eb411b8d3fccd8fb12d847352d20a7b8866402f9d9797b8",
+    "src/spe_sim/network.py": "316b69b451dc92fb92da45b8e1d525b542a8ab74b4f5fc298d60bb3aa0c4f7b4",
+    "src/spe_sim/operations.py": "0252f140c778545eca8fbbfa5da7899ea8bb4da9203abdb284df8b49c792b944",
+    "src/spe_sim/queue_node.py": "6b521e4659eb34ef81f058c342ad9daf70660b03f5e6a9c193693df82c354381",
+    "src/spe_sim/single_queue.py": "b3afda6a9644247cd7a6f5482185472e1c504f4339efbf5ebb575eb966c30c79",
+    "src/spe_sim/theory.py": "33b119f2caca222a7f8e7a5cebb22c43108fe153cd14b7087c68e9a623d0e8f8"
+  },
+  "replication_seed": "base_seed + replication index (starts at 0)",
+  "streams": "network.make_streams(seed): arrival, routing, service/Ingress, service/CPU, service/Disk"
+}

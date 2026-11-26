@@ -90,3 +90,50 @@ selected dispatcher class. A new smoke test checks public model registration,
 LP creation, dispatcher selection and event execution together. Existing notices
 are retained. Inherited dispatcher alternatives remain framework code; the
 project's coroutine LPs select BkSysCoEventLoop.
+
+## Dev2 network and admission operations
+
+`src/spe_sim/network.py`, `src/spe_sim/operations.py`,
+`tests/net_test_utils.py` and `tests/test_v06_no_feedback_chain.py` originate
+from the Dev2 contributions merged into upstream `main` at
+[a86871d](https://github.com/archeswyrt/SPE_BTL/commit/a86871d65c68efb488143c086ef3de024fea8cd8).
+The versions retained in the YY-A handoff include the local StationConfig
+validation guard. This integration preserves those implementations, moves their
+imports into `spe_sim`, removes references to private planning notes from module
+documentation and normalizes whitespace. Existing copyright notices are retained.
+
+This checkpoint integrates only the deterministic p=0 network test. The module
+also contains feedback and operation lifecycle paths; their dedicated tests
+are added in subsequent review steps. No experiment results are claimed here.
+
+## Dev2 deterministic feedback trace
+
+`tests/test_v05_feedback_coroutine_future.py` is imported from the Dev2 version
+merged at upstream `a86871d`, as retained in the YY-A handoff. Integration edits
+update imports for `spe_sim` and remove trailing whitespace. Model source is
+unchanged. The test deliberately forces A through Disk exactly once; the p=0.3
+argument is not the routing mechanism in this verification case. Assertions
+check service intervals, visit IDs, actual wait/resume records, CPU state,
+request conservation and operation/completion cleanup.
+
+## Dev2 feedback rejection trace
+
+`tests/test_v07_feedback_drop_cpu_full.py` is imported from upstream Dev2 at
+`a86871d`, using the YY-A handoff version. Only package imports and trailing
+whitespace are adapted. Model implementations are unchanged. The test checks
+that a returning request is rejected exactly once at a full CPU, Disk has
+already released its server, no retry occurs, and ACK rejection remains a
+successful operation. It also distinguishes station visit rejection (1/3)
+from end-to-end request loss (1/2).
+
+## Operation lifecycle and delayed admission ACK checks
+
+`tests/test_operations.py` adapts and expands the operation checks from the YY-A
+handoff's `test_final_integration.py`. Separate cases now assert the waiter's
+result/exception as well as final state, late/duplicate ACK classification and
+pending-operation cleanup. Added boundary cases cover malformed/unknown ACKs,
+visit mismatch, missing destination and close. `tests/test_delayed_ack.py` adapts
+the handoff's three-LP delayed admission test and prints actual send/work/resume
+observations. These are integration verification additions; they do not change
+or replace Dev2's operation implementation. Same-time handler-order tests use
+explicit unit-test injection; the delayed admission test runs the DES scheduler.

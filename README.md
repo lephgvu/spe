@@ -67,12 +67,11 @@ spe/
 `-- results/               # Saved run data, summaries and figures
 ```
 
-The current feature branch includes Event, priority queues, logical processes
-and the coroutine scheduler, plus Request/Visit contracts and QueueNodeLP.
-V01/V02, scheduler boundaries and V03/V04 single- and two-server traces are integrated.
-Simulation assembly and fail-fast tests are also integrated. Network integration
-follows in a separate step. Remaining empty directories
-use `.gitkeep`.
+The Dev1 platform is integrated: Event, queues, scheduler, Request/Visit,
+QueueNodeLP, Simulation and failure checks. The Dev2 branch adds network routing
+and operation management, with deterministic no-feedback and feedback traces.
+Feedback rejection, operation lifecycle and delayed-ACK progress are also checked. Remaining
+empty directories use `.gitkeep`.
 
 The intended code layout is `src/bkitevsim/` for the teacher framework and
 `src/spe_sim/` for the group's model. Small modules will separate data contracts,
@@ -165,12 +164,12 @@ $env:SHOW_TRACE = "0"
 python -m unittest discover -s tests -v
 ```
 
-The expected result is nineteen passing tests. V01 checks queue ordering. V02
+The expected result is thirty passing tests. V01 checks queue ordering. V02
 checks same-time cascading events and coroutine continuations. Additional
 integration tests check tie order, invalid timestamps, missing receivers and
 events created at the simulation end time. V03 checks a station against a
 hand-calculated trace; V04 checks two overlapping services sharing one waiting
-queue. Failure-path tests deliberately
+queue. The no-feedback network test checks end-to-end routing. Failure-path tests deliberately
 produce `Event loop failure` log lines; their assertions must still pass.
 See [source provenance](docs/source_provenance.md) for attribution and local edits.
 
@@ -319,6 +318,146 @@ station is full is a modeled loss (DROPPED); it does not by itself fail the run.
 Error messages in intentional failure tests are expected, but the tests must
 still finish with OK. This suite checks the coroutine scheduler used by this
 project; inherited dispatcher alternatives are not the network's execution mode.
+
+
+### Dev2: network without feedback
+
+`src/spe_sim/network.py` assembles SourceLP, RouterLP, Ingress/CPU/Disk
+QueueNodeLP instances and SinkLP. `operations.py` pairs each admission ACK with
+its own operation_id and Future. The routing implementation supports p in
+[0,1); the first integrated network test uses p=0.
+
+```powershell
+$env:SHOW_TRACE = "1"
+python -m unittest tests.test_v06_no_feedback_chain -v
+```
+
+This is a deterministic verification case, not the baseline stochastic workload.
+It uses one server and B=5 at each station. Ingress service is fixed to 1 s,
+CPU to 2 s, and Disk is unused. A arrives at 0 s; B arrives at 0.5 s.
+
+| Time (s) | A | B |
+| ---: | --- | --- |
+| 0 | Starts Ingress | Not arrived |
+| 0.5 | Ingress service | Waits at Ingress |
+| 1 | Starts CPU | Starts Ingress |
+| 2 | CPU service | Leaves Ingress; waits at CPU |
+| 3 | Completes at Sink | Starts CPU |
+| 5 | Completed | Completes at Sink |
+
+A's response is 3 s and B's is 5-0.5=4.5 s. Over [0,6), mean completed
+response is 3.75 s, throughput is 2/6 requests/s, and loss is zero. Disk must
+have no visits. The two external requests produce four station visits and six
+admission operations: one for each Ingress/CPU/Sink transfer. Sink does not
+create a station Visit. These counts describe different entities.
+
+RouterLP waits for admission ACK before waiting for a visit's service completion.
+ACK acceptance does not mean service has finished. Operations are control
+exchanges; they do not add external requests. The helper collector in
+`tests/net_test_utils.py` supports deterministic verification, not the later
+experiment pipeline.
+
+### Dev2: feedback and progress during an asynchronous wait
+
+```powershell
+$env:SHOW_TRACE = "1"
+python -m unittest tests.test_v05_feedback_coroutine_future -v
+```
+
+Arrivals and service times are fixed. The test uses `force_route` so A takes
+exactly one Disk round trip while B goes directly to Sink. The p=0.3 argument
+is overridden by that test hook; this is not a probabilistic estimate at p=0.3.
+CPU has two servers, Ingress and Disk each have one.
+
+| Request | Ingress service | CPU service | Disk service | CPU revisit | Sink |
+| --- | --- | --- | --- | --- | ---: |
+| A (arrival 0) | [0,1) | [1,3) | [3,6) | [6,8) | 8 |
+| B (arrival 3.5) | [3.5,4.5) | [4.5,6.5) | None | None | 6.5 |
+
+At time 3, A releases its CPU service position and its coroutine awaits Disk
+completion. B starts CPU service at 4.5 while A's coroutine remains suspended.
+At time 6, Disk completion resolves A's completion Future; A resumes once and
+creates a new CPU Visit with the same request_id. A and B then occupy both CPU
+service positions until B completes at 6.5.
+
+A's ID remains R1; its CPU visits are R1-CPU-1 and R1-CPU-2. Across both requests
+there are six station visits and eight admission operations. All complete once,
+with no pending completion Future or unresolved operation left at the end.
+
+Waiting for a completion Future is not the same as waiting in a station queue.
+Here A is being served by Disk during [3,6), so its coroutine waits but Disk's
+nq remains zero. All station queue lengths are zero in this trace. This test
+checks progress and resource release during an asynchronous wait; it does not
+measure a speedup relative to blocking execution.
+
+### Dev2: feedback rejected by a full CPU
+
+```powershell
+$env:SHOW_TRACE = "1"
+python -m unittest tests.test_v07_feedback_drop_cpu_full -v
+```
+
+The routing path is forced for verification, not sampled from p. CPU uses c=1,
+B=1: its sole service position consumes the entire capacity, so there is no
+waiting room. Ingress service is fixed to 1 s and Disk to 3 s. A's first CPU
+service takes 1 s; B's takes 10 s. A arrives at 0; B arrives at 1.5.
+
+| Time (s) | Event | Expected behavior |
+| ---: | --- | --- |
+| 0 | A arrives | Start Ingress |
+| 1 | A leaves Ingress | Start CPU |
+| 1.5 | B arrives | Start Ingress |
+| 2 | A leaves CPU | Start Disk; CPU is free |
+| 2.5 | B leaves Ingress | Start CPU, finishing at 12.5 |
+| 5 | A leaves Disk and returns to CPU | Disk frees its server; CPU rejects A |
+| 12.5 | B leaves CPU | B completes at Sink |
+
+At time 5, B occupies CPU's only position, so A's second CPU visit is rejected
+without starting service. A becomes DROPPED once, leaves the network, never
+retries and does not reach Sink. The rejected visit still receives a new visit ID.
+Disk is already idle, and B's CPU service continues unchanged.
+
+There are two external requests: one completes and one drops, with none
+unfinished. The CPU sees three visits (A first, B first, A return), so its
+visit-level rejection fraction is 1/3. Network request loss is 1/2. These ratios
+have different denominators and must not be substituted for each other.
+
+Seven admission operations succeed as communications: six carry acceptance and
+one carries rejection. Rejection is a modeled loss, not an operation failure.
+The run returns COMPLETED; no operation or completion Future is left pending.
+
+### Dev2: admission operation lifecycle
+
+Start with ACK pairing and duplicates:
+
+```powershell
+$env:SHOW_TRACE = "1"
+python -m unittest tests.test_operations.OperationLifecycleTests.test_ack_pairing_and_duplicate -v
+```
+
+Two operations can wait for ACKs from the same destination. ACK B must complete
+only B's Future; A remains pending. A duplicate ACK B is classified and ignored.
+A later ACK A carrying accepted=False ends A's operation successfully with a
+False result. The operation manager reports admission; the station/router own
+the request outcome.
+
+Then check lifecycle boundaries and progress during delayed admission:
+
+```powershell
+python -m unittest tests.test_operations tests.test_delayed_ack -v
+```
+
+The lifecycle tests cover timeout, cancellation, late/duplicate ACKs, sender/visit
+mismatch, unknown operation IDs, malformed payload, missing destination and
+end-of-run cleanup. Timeout/cancel end waiting and leave Request.outcome unchanged
+in these unit tests. Communication failure aborts all pending operations.
+The same-time ACK/timeout test injects handlers in both possible orders; the
+first terminal event wins. Queue scheduling order is separately checked by V01.
+
+The delayed-ACK test uses the DES scheduler: the sender waits from simulation
+time 1 to 3, an independent LP handles WORK at time 2 while one operation is
+still pending, and the sender resumes at time 3 with zero pending operations.
+This checks admission waiting separately from the Disk service completion wait.
 
 ## 7. Experiments and results
 

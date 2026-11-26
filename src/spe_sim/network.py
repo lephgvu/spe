@@ -1,83 +1,23 @@
 # Copyright (C) 2026 SPE Team - Dev 2 (Queueing Network & Asynchronous Operations)
 # Ingress-CPU-Disk queueing network with feedback, request lifecycle and routing.
 """
-Queueing network assembly for the discrete-event simulation.
+Build the queueing network for the simulation.
 
-Topology (fixed, see Phase 1 report section 1.5):
+The network is:
+Source -> Ingress -> CPU -> Sink
+                 CPU -> Disk -> CPU
 
-    Source -> Ingress -> CPU --(1-p)--> Sink
-                          |  ^
-                        p |  | 1.0 (feedback)
-                          v  |
-                          Disk
+SourceLP creates new requests.
+QueueNodeLP handles Ingress, CPU and Disk.
+SinkLP records requests that finish.
+RouterLP sends requests to the next station.
 
-Logical processes:
+Each request runs in its own coroutine.
+The router waits for an ACK after sending a request to a station,
+then waits for the service to finish before sending it to the next station.
 
-    SourceLP  - Poisson external arrivals (rate alpha); creates Request objects.
-    RouterLP  - control LP. It is the ``sender_id`` of every ARRIVAL sent to a
-                station, owns the OperationManager, receives ADMISSION_ACK and
-                OP_TIMEOUT events, and implements the on_departure / on_rejected
-                callbacks of contracts.py (routing + request lifecycle).
-    QueueNodeLP (Dev 1) x3 - Ingress (c=1), CPU, Disk: finite M/M/c/K stations.
-    SinkLP    - records COMPLETED requests.
-
-Why a RouterLP: QueueNodeLP replies with ADMISSION_ACK to ``event.sender_id`` but can
-only *handle* ARRIVAL and SERVICE_COMPLETE (anything else raises ValueError). Every
-transfer is therefore sent *by the router*, which knows how to consume the ACK.
-
-Business rules implemented here:
-
-    * request_id is created once at external arrival and never changes.
-    * Every arrival at a station gets a fresh visit_id ("R7-CPU-2"), also when the
-      arrival is rejected. The Sink is not a station: no Visit is created for it.
-    * Every transfer between LPs is an asynchronous *operation* (ARRIVAL ->
-      ADMISSION_ACK). Operations are control exchanges, never new requests.
-    * A request arriving at a full station is DROPPED at admission, leaves the whole
-      network and is never retried. This holds for external arrivals and for
-      feedback (Disk -> CPU). The decision is independent of the operation state.
-    * The sending station frees its server before the router sees the departure
-      (guaranteed by QueueNodeLP), so a rejected feedback never holds the Disk.
-    * Routing delay and ACK delay are 0 in the baseline configuration.
-    * Each request has exactly one terminal outcome (COMPLETED or DROPPED); the
-      others stay "unfinished" at t_end. Conservation:
-          N_external = N_completed + N_dropped + N_unfinished.
-
-Metrics callbacks. ``metrics`` is duck-typed. Required methods:
-    on_external_arrival(request, t)
-    on_terminal(request, t)            # request.outcome / terminal_t already set
-    on_state_change(node, t, nq, ns)   # forwarded straight to the QueueNodeLPs
-Optional methods, called only if the object defines them:
-    on_visit_arrival(request, visit, node, t)
-    on_visit_departure(request, visit, node, t)
-    on_visit_rejected(request, visit, node, t)
-The caller closes the measurement window and finalizes the collector; the network does not.
-
-How a request travels (coroutine + Future):
-
-    * Each external arrival starts one coroutine ``_request_flow(request)`` that owns the
-      route of the request as a ``while`` loop (Ingress -> CPU -> (Disk -> CPU)* -> Sink).
-    * Every transfer is an *operation* (ARRIVAL -> ADMISSION_ACK) tracked by the
-      OperationManager; the coroutine awaits its ACK Future (accepted and rejected are
-      both successful communication).
-    * For every station visit the router creates Future[(request_id, visit_id)]. The
-      sending station has already released its server (QueueNodeLP frees it before
-      on_departure), so the coroutine just sleeps on the Future. When that visit finishes
-      service, on_departure calls ``set_result`` and the coroutine wakes up at the same
-      simulation timestamp and loops on to the next station (Disk -> CPU feedback
-      included). Awaiting suspends only the coroutine; the dispatcher keeps processing
-      every other event.
-    * Admission is decided by the station at the arrival timestamp: a rejected arrival
-      finalises the request as DROPPED (on_rejected) and ends its coroutine. This never
-      depends on a Future, so a timeout/cancel of the *waiting* cannot change a business
-      outcome.
-    * BkSysCoEventLoop only inspects LP tasks for exceptions, so the router's own
-      ``coroutine_run`` is a supervisor task that re-raises the first failure of any
-      request coroutine; the loop then ends the replication with status FAILED.
-
-Usage:
-    net = build_network(alpha=40, p=0.3, ingress=..., cpu=..., disk=..., end_time=1200,
-                        streams=make_streams(replication_seed), metrics=metrics)
-    result = net.run()          # one Network = one replication
+A request keeps the same request_id throughout the network.
+Each time it arrives at a station, it gets a new visit_id.
 """
 
 from __future__ import annotations
@@ -108,10 +48,7 @@ from .operations import (
 )
 from .queue_node import QueueNodeLP
 
-
-# -------------------------------------------------------------------------
-# Constants
-# -------------------------------------------------------------------------
+#Constants
 EVENT_EXTERNAL_GEN = "EXTERNAL_GEN"  # SourceLP self-event; never creates a business request by itself
 
 NODE_INGRESS = "Ingress"
@@ -138,10 +75,7 @@ DEFAULT_NODE_LP_IDS: dict[str, int] = {
     NODE_SINK: LP_SINK,
 }
 
-
-# -------------------------------------------------------------------------
-# Configuration helpers
-# -------------------------------------------------------------------------
+#Configuration helpers
 @dataclass(frozen=True)
 class StationConfig:
     """Parameters of one finite station: c servers, total capacity B, mean service time."""
@@ -177,12 +111,14 @@ class NetworkStreams:
 
 def make_streams(replication_seed: int) -> NetworkStreams:
     """
-    Default deterministic stream derivation from a replication seed.
+    Default way to create random streams from a replication seed.
 
-    Each stream is ``random.Random("<seed>/<name>")``. String seeding is hashed with
-    SHA-512 by CPython, so streams are independent, stable across runs/platforms and
-    never depend on the system clock. Dev 3 may supply a different derivation by
-    building NetworkStreams itself.
+    Each stream uses ``random.Random("<seed>/<name>")``.
+    Python uses SHA-512 to process string seeds, the same seed and name
+    give the same random stream each time.
+
+    The streams do not depend on the system clock.
+    Dev 3 can use a different method by creating NetworkStreams directly.
     """
     def rng(name: str) -> random.Random:
         return random.Random(f"{int(replication_seed)}/{name}")
@@ -191,21 +127,22 @@ def make_streams(replication_seed: int) -> NetworkStreams:
         ingress=rng("service/Ingress"), cpu=rng("service/CPU"), disk=rng("service/Disk"),
     )
 
-
-# -------------------------------------------------------------------------
-# SourceLP
-# -------------------------------------------------------------------------
+#SourceLP
 class SourceLP(BkSysCoLogicalProcess):
     """
-    Open Poisson source of external arrivals.
+    Generate external requests using a Poisson arrival process.
 
-    Gaps are drawn with ``arrival_rng.expovariate(alpha)``. The first arrival happens
-    at t1 ~ Exp(alpha), not at t = 0. Generation continues with the same law until
-    ``end_time`` (also after the measurement window, so the load at the right edge of
-    the window is not distorted). alpha == 0 generates nothing.
+    The time between arrivals is drawn using ``arrival_rng.expovariate(alpha)``.
+    The first request arrives after a random delay, not at t = 0.
 
-    Each EXTERNAL_GEN self-event creates exactly one Request (ids R1, R2, ...) and hands
-    it to ``on_external_arrival`` (the router), then schedules the next generation.
+    Requests keep arriving until ``end_time``, including after the measurement window ends. 
+    This keeps the arrival rate unchanged during the measurement window.
+
+    If alpha = 0, no requests generate.
+
+    Each EXTERNAL_GEN event creates one Request (R1, R2, ...),
+    sends it to ``on_external_arrival`` (the router), and schedules
+    the next arrival.
     """
 
     def __init__(
@@ -234,7 +171,7 @@ class SourceLP(BkSysCoLogicalProcess):
             return
         t_next = now + self.arrival_rng.expovariate(self.alpha)
         if t_next > self.end_time:
-            return  # would never be processed; do not leave dead events in the queue
+            return  #would never be processed; do not leave dead events in the queue
         self.send_event(Event(
             timestamp=t_next,
             sender_id=self.lp_id,
@@ -255,23 +192,24 @@ class SourceLP(BkSysCoLogicalProcess):
         return {"lp_id": self.lp_id, "alpha": self.alpha, "generated": self.generated}
 
 
-# -------------------------------------------------------------------------
-# SinkLP
-# -------------------------------------------------------------------------
+#SinkLP
 class SinkLP(BkSysCoLogicalProcess):
     """
-    Terminal LP (not a service station: no server, no queue, no Visit).
+    LP that records completed requests. It is not a service station: no server, no queue or no Visit.
 
-    On ARRIVAL it fixes ``outcome = COMPLETED`` and ``terminal_t = t`` exactly once,
-    notifies ``on_completed`` and, if the payload carries an operation_id, answers with
-    ADMISSION_ACK(accepted=True) to ``event.sender_id`` (the router).
+    When it receives an ARRIVAL event, it sets ``outcome`` to
+    COMPLETED and ``terminal_t`` to the current time, only once.
+
+    It then calls ``on_completed``. If the event has an operation_id,
+    it sends an ADMISSION_ACK with ``accepted=True`` back to
+    ``event.sender_id`` (the router).
     """
 
     def __init__(self, lp_id: int, on_completed: Callable[[Request, float], None]):
         super().__init__(lp_id)
         self._on_completed = on_completed
         self.completed = 0
-        self.terminal_conflicts = 0  # request already had an outcome (must stay 0)
+        self.terminal_conflicts = 0  
 
     def handle_event(self, event: Event) -> None:
         if event.event_type != EVENT_ARRIVAL:
@@ -293,7 +231,7 @@ class SinkLP(BkSysCoLogicalProcess):
             self.completed += 1
             self._on_completed(request, t)
         else:
-            self.terminal_conflicts += 1  # never overwrite a final outcome
+            self.terminal_conflicts += 1  
 
         if op_id is not None:
             self.send_event(Event(
@@ -308,30 +246,22 @@ class SinkLP(BkSysCoLogicalProcess):
         return {"lp_id": self.lp_id, "completed": self.completed,
                 "terminal_conflicts": self.terminal_conflicts}
 
-
-# -------------------------------------------------------------------------
-# RouterLP
-# -------------------------------------------------------------------------
+#RouterLP
 class RouterLP(BkSysCoLogicalProcess):
     """
-    Control LP: routing, request/visit lifecycle and asynchronous operations.
+    Routes requests between stations and runs one coroutine per request.
 
-    Receives (as events): ADMISSION_ACK, OP_TIMEOUT.
-    Receives (as callbacks from the stations / source / sink):
-        admit_external(request, t)       from SourceLP
-        on_departure(request, visit, node, t)   from QueueNodeLP (server already freed)
-        on_rejected(request, visit, node, t)    from QueueNodeLP (arrival refused)
-        on_completed(request, t)         from SinkLP
+    It sends every ARRIVAL (QueueNodeLP sends its ACK back to the sender but cannot handle
+    ACK events itself) and receives ADMISSION_ACK and OP_TIMEOUT events.
 
     Args:
-        node_lp_ids: mapping node name -> LP id ('Ingress', 'CPU', 'Disk', 'Sink').
-        p: probability CPU -> Disk (0 <= p < 1); CPU -> Sink with probability 1 - p.
-        routing_rng: dedicated stream for the CPU routing decision.
-        routing_delay_s: transfer delay (0 in the baseline configuration).
-        metrics: optional collector (see module docstring).
-        force_route: test hook ``f(request, cpu_visit_index) -> bool`` (True = go to
-            Disk) that replaces the random routing decision.
-        record_history: keep every Request, Visit and a flow trace (tests / diagnostics).
+        node_lp_ids: LP id of 'Ingress', 'CPU', 'Disk' and 'Sink'.
+        p: probability of going CPU -> Disk (0 <= p < 1), otherwise CPU -> Sink.
+        routing_rng: random stream for the CPU routing decision.
+        routing_delay_s: transfer delay between stations (0 in the baseline).
+        metrics: optional metrics collector.
+        force_route: test hook f(request, cpu_visit_index), returns True to go to Disk.
+        record_history: keep requests, visits and the flow log (for tests).
     """
 
     def __init__(
@@ -365,8 +295,8 @@ class RouterLP(BkSysCoLogicalProcess):
         self._m_visit_rejected = getattr(metrics, "on_visit_rejected", None)
 
         # Request bookkeeping
-        self._open: dict[str, Request] = {}                 # requests without outcome
-        self._visit_counts: dict[tuple[str, str], int] = {}  # (request_id, node) -> visits so far
+        self._open: dict[str, Request] = {}                 
+        self._visit_counts: dict[tuple[str, str], int] = {}  
         self.n_external = 0
         self.n_completed = 0
         self.n_dropped = 0
@@ -374,7 +304,7 @@ class RouterLP(BkSysCoLogicalProcess):
         self.visits_by_node: dict[str, int] = {n: 0 for n in STATION_NAMES}
         # One coroutine per request, Future[(request_id, visit_id)] per station visit
         self._completions: dict[tuple[str, str], asyncio.Future] = {}
-        self._flows: set[asyncio.Task] = set()   # strong refs: asyncio keeps only weak ones
+        self._flows: set[asyncio.Task] = set()  
         self._supervisor: Optional[asyncio.Future] = None
         self._flow_failure: Optional[BaseException] = None
         self.flows_started = 0
@@ -391,18 +321,22 @@ class RouterLP(BkSysCoLogicalProcess):
 
     async def coroutine_run(self) -> None:
         """
-        Supervisor of the request coroutines.
+        Task that watches the request coroutines.
 
-        BkSysCoEventLoop only inspects LP tasks for exceptions, so request coroutines
-        report their failure here: this task re-raises the first one and the loop then
-        stops the replication with status FAILED. The loop cancels it at the end.
+        BkSysCoEventLoop only checks LP tasks for errors, so request
+        coroutines report their errors to this task.
+
+        When one of them fails, this task raises the error.
+        The loop then stops the replication with status FAILED.
+
+        The loop cancels this task when the replication ends.
         """
         self._supervisor = self._event_loop.create_future()
         if self._flow_failure is not None:
             self._supervisor.set_exception(self._flow_failure)
         await self._supervisor
 
-    # ------------------------------------------------------------ properties
+
     @property
     def n_unfinished(self) -> int:
         """Requests that have no outcome yet (final value is read at t_end)."""
@@ -415,7 +349,6 @@ class RouterLP(BkSysCoLogicalProcess):
         if self.flow_log is not None:
             self.flow_log.append((t, request_id, kind, detail))
 
-    # --------------------------------------------------------------- events
     def handle_event(self, event: Event) -> None:
         """Consume control events only; business events are handled by the stations."""
         et = event.event_type
@@ -426,7 +359,6 @@ class RouterLP(BkSysCoLogicalProcess):
         else:
             self.ops.fail(f"RouterLP received unexpected event type {et!r}", t=event.timestamp)
 
-    # ------------------------------------------------------------- external
     def admit_external(self, request: Request, t: float) -> None:
         """New external arrival: register the request and send it to Ingress."""
         if request.request_id in self._open:
@@ -442,7 +374,7 @@ class RouterLP(BkSysCoLogicalProcess):
         task.add_done_callback(self._flows.discard)
         self.flows_started += 1
 
-    # ----------------------------------------------------- request coroutine
+    #request coroutine
     async def _flow_guard(self, request: Request) -> None:
         """Run the request coroutine; forward any failure to the supervisor task."""
         try:
@@ -464,19 +396,14 @@ class RouterLP(BkSysCoLogicalProcess):
         try:
             return await self.ops.wait_ack(rec)
         except (OperationTimeoutError, OperationCancelledError):
-            return None  # only the waiting ended; the station still decides on its own
+            return None
 
     async def _request_flow(self, request: Request) -> None:
         """
-        The route of one request as a coroutine (the ``while`` loop of the diagram).
+        Route of one request: Ingress -> CPU -> (Disk -> CPU)* -> Sink.
 
-        Ingress -> CPU -> (Disk -> CPU)* -> Sink. For every station visit:
-          1. send the ARRIVAL operation and await its admission ACK (accepted/rejected);
-          2. if admitted, await Future[(request_id, visit_id)], resolved by on_departure
-             when that visit finishes service (the server is already free);
-          3. choose the next node and loop.
-        Suspending here never blocks the dispatcher: other events and coroutines keep
-        running at the same and at later simulation times.
+        At each station: send the ARRIVAL and wait for the ACK, then wait for the visit's Future
+        (set by on_departure) and choose the next station.
         """
         rid = request.request_id
         node = NODE_INGRESS
@@ -502,12 +429,12 @@ class RouterLP(BkSysCoLogicalProcess):
         await self._await_ack(rec)
         self._log(self._now(), rid, "end", "completed")
 
-    # -------------------------------------------------------------- routing
+    #routing
     def _next_node(self, request: Request, node: str) -> str:
         if node == NODE_INGRESS:
             return NODE_CPU
         if node == NODE_DISK:
-            return NODE_CPU  # feedback
+            return NODE_CPU  #feedback
         if node == NODE_CPU:
             cpu_visit_index = self._visit_counts[(request.request_id, NODE_CPU)]
             if self._force_route is not None:
@@ -528,7 +455,7 @@ class RouterLP(BkSysCoLogicalProcess):
         if fut is None:
             self.ops.fail(f"departure of visit {visit.visit_id} has no waiting coroutine", t=t)
         if not fut.done():
-            fut.set_result(t)  # wakes the request coroutine (same simulation timestamp)
+            fut.set_result(t)  #wakes the request coroutine
 
     def on_rejected(self, request: Optional[Request], visit: Visit, node: str, t: float) -> None:
         """
@@ -543,7 +470,7 @@ class RouterLP(BkSysCoLogicalProcess):
 
         fut = self._completions.pop((visit.request_id, visit.visit_id), None)
         if fut is not None and not fut.done():
-            fut.set_result(None)  # this visit will never be served
+            fut.set_result(None) 
 
         if request.outcome is not None:
             return
@@ -567,17 +494,12 @@ class RouterLP(BkSysCoLogicalProcess):
         if self._m_terminal:
             self._m_terminal(request, t)
 
-    # ------------------------------------------------------------- dispatch
     def _dispatch(self, request: Request, node: str, t: float, want_completion: bool = False):
         """
-        Start one asynchronous transfer of ``request`` to ``node`` at time t.
+        Send the request to a station (or the Sink) at time t.
 
-        Creates a fresh Visit (stations only), a fresh operation and (if requested)
-        Future[(request_id, visit_id)] for the service completion of that visit. The
-        ARRIVAL event is scheduled at t + routing_delay with this router as sender.
-
-        Returns:
-            (operation record, visit or None for the Sink, completion Future or None)
+        Creates a new Visit (not for the Sink), a new operation and, if want_completion, the
+        Future of this visit. Returns (operation, visit, future).
         """
         dest_lp = self.node_lp_ids[node]
         arrival_t = t + self.routing_delay_s
@@ -601,7 +523,7 @@ class RouterLP(BkSysCoLogicalProcess):
                 done = self._event_loop.create_future()
                 self._completions[(visit.request_id, visit.visit_id)] = done
 
-        rec = self.ops.create(t, dest_lp, request, visit)  # fails (and cleans) if dest LP is missing
+        rec = self.ops.create(t, dest_lp, request, visit)  # fails if dest LP is missing
         payload = self.ops.payload_for(rec, request, visit)
         self.send_event(Event(
             timestamp=arrival_t,
@@ -629,13 +551,10 @@ class RouterLP(BkSysCoLogicalProcess):
         }
 
 
-# -------------------------------------------------------------------------
-# Network facade
-# -------------------------------------------------------------------------
 @dataclass
 class NetworkResult:
     """
-    Outcome of one replication.
+    Result of one replication.
 
     Attributes:
         status: 'COMPLETED' or 'FAILED' (communication / handler / task failure).
@@ -678,12 +597,9 @@ class Network:
 
     def run(self) -> NetworkResult:
         """
-        Run the replication until t_end, then clean up.
+        Run until end_time and return the result.
 
-        Events with timestamp <= t_end are all processed, including events created at
-        exactly t_end. Afterwards the operation table is closed (still-pending operations
-        become CANCELLED; this never changes a request outcome). Requests without outcome
-        are reported as unfinished.
+        Events at exactly end_time are processed. Requests without an outcome are counted as unfinished.
         """
         if self._ran:
             raise RuntimeError("Network.run() may be called only once; build a new network per replication")
@@ -735,22 +651,21 @@ def build_network(
     service_time_generators: Optional[Mapping[str, Callable[[], float]]] = None,
 ) -> Network:
     """
-    Build the Ingress-CPU-Disk network for ONE replication.
+    Build the network for one replication.
 
     Args:
-        alpha: external arrival rate (request/s, >= 0).
+        alpha: external arrival rate (request/s).
         p: CPU -> Disk probability (0 <= p < 1).
-        ingress, cpu, disk: station parameters (c, B, mean_service_s). Ingress must
-            have a single server (c == 1).
-        end_time: t_end; all events with timestamp <= end_time are processed.
-        streams: independent random streams (see make_streams()).
-        metrics: Dev 3 collector (see module docstring), or None.
-        operation_deadline_s: None (baseline: no OP_TIMEOUT events) or a finite
-            positive ACK deadline in simulation seconds (timeout test cases only).
-        routing_delay_s: transfer delay, 0 in the baseline configuration.
-        record_history / retain_operation_records / trace_operations: diagnostics.
-        force_route / service_time_generators: deterministic hooks for unit tests
-            (service generators are keyed by 'Ingress' / 'CPU' / 'Disk').
+        ingress, cpu, disk: (c, B, mean_service_s) of each station, Ingress needs c = 1.
+        end_time: end of the run, events at end_time are processed.
+        streams: random streams, see make_streams().
+        metrics: needs on_external_arrival(request, t), on_terminal(request, t) and
+            on_state_change(node, t, nq, ns). on_visit_arrival, on_visit_departure and
+            on_visit_rejected are optional.
+        operation_deadline_s: ACK deadline in seconds, None for no timeout (baseline).
+        routing_delay_s: transfer delay between stations (0 in the baseline).
+        record_history, retain_operation_records, trace_operations: keep data for tests.
+        force_route, service_time_generators: fixed routing / service times for tests.
     """
     if not math.isfinite(alpha) or alpha < 0:
         raise ValueError(f"alpha must be finite and >= 0, got {alpha}")
